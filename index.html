@@ -1,0 +1,2174 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Raische Games — Arcade Hub</title>
+  <!-- Telegram Web App SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#07080c',
+            midnight: '#0e1628',
+            crimson: '#9e1b32',
+            crimsonLight: '#c8233c',
+            cream: '#f3ece1',
+            softWhite: '#f8f9fa',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --bg-obsidian: #07080c;
+      --bg-midnight: #0e1628;
+      --accent-crimson: #9e1b32;
+      --accent-crimson-light: #c8233c;
+      --text-cream: #f3ece1;
+      --text-soft: #f8f9fa;
+      --glass-bg: rgba(14, 22, 40, 0.58);
+      --glass-border: rgba(243, 236, 225, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-obsidian);
+      color: var(--text-soft);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+
+    header, #gameOverlay > div {
+      margin-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    }
+    #gameOverlay > div { height: calc(100dvh - var(--tg-safe-area-inset-top, 0px) - var(--tg-content-safe-area-inset-top, 0px)); }
+    #gameStage { overflow-y: auto; }
+
+    /* Desktop Backdrop & Centered Mobile Frame */
+    .desktop-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(158, 27, 50, 0.24), transparent 42%),
+        radial-gradient(circle at 82% 85%, rgba(14, 22, 40, 0.9), transparent 48%),
+        radial-gradient(circle at 50% 50%, #0b101d 0%, #07080c 100%);
+      pointer-events: none;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 430px;
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0 auto;
+      background:
+        radial-gradient(circle at 90% 4%, rgba(200, 35, 60, 0.16), transparent 36%),
+        radial-gradient(circle at 8% 32%, rgba(14, 22, 40, 0.72), transparent 44%),
+        #07080c;
+      box-shadow: 0 0 80px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    @media (min-width: 480px) {
+      .app-shell {
+        border-left: 1px solid rgba(243, 236, 225, 0.08);
+        border-right: 1px solid rgba(243, 236, 225, 0.08);
+      }
+    }
+
+    /* Glassmorphism Utilities */
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+    }
+
+    .glass-strong {
+      background: rgba(10, 14, 24, 0.82);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(243, 236, 225, 0.16);
+    }
+
+    .glass-crimson {
+      background: linear-gradient(135deg, rgba(158, 27, 50, 0.88), rgba(200, 35, 60, 0.72));
+      border: 1px solid rgba(243, 236, 225, 0.25);
+      box-shadow: 0 8px 24px rgba(158, 27, 50, 0.35);
+    }
+
+    /* Custom Scrollbar Hidden for Clean Mobile Look */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Dynamic Island Pulse */
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(0.92); }
+    }
+    .live-dot {
+      animation: softPulse 2.2s infinite ease-in-out;
+    }
+
+    /* Fade Slide In for Tabs & Overlays */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Memory Match 3D Card Flip */
+    .memory-scene {
+      perspective: 700px;
+    }
+    .memory-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1);
+      transform-style: preserve-3d;
+    }
+    .memory-card.flipped .memory-card-inner,
+    .memory-card.matched .memory-card-inner {
+      transform: rotateY(180deg);
+    }
+    .memory-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .memory-front {
+      background: linear-gradient(145deg, rgba(14, 22, 40, 0.9), rgba(20, 29, 52, 0.78));
+      border: 1px solid rgba(243, 236, 225, 0.14);
+    }
+    .memory-back {
+      transform: rotateY(180deg);
+      background: linear-gradient(145deg, rgba(158, 27, 50, 0.28), rgba(14, 22, 40, 0.92));
+      border: 1px solid rgba(243, 236, 225, 0.28);
+    }
+    .memory-card.matched .memory-back {
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.28), rgba(14, 22, 40, 0.92));
+      border-color: rgba(52, 211, 153, 0.55);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.22);
+    }
+
+    /* Target Rush Pop Animation */
+    @keyframes targetPop {
+      0% { transform: translate(-50%, -50%) scale(0.25); opacity: 0; }
+      60% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+    .target-node {
+      animation: targetPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      touch-action: manipulation;
+    }
+
+    /* Canvas touch behavior */
+    #dodgeCanvas {
+      touch-action: none;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Tic-Tac-Toe Win Glow */
+    .ttt-win-cell {
+      background: linear-gradient(135deg, rgba(200, 35, 60, 0.35), rgba(243, 236, 225, 0.14)) !important;
+      border-color: rgba(243, 236, 225, 0.5) !important;
+      box-shadow: 0 0 20px rgba(200, 35, 60, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="desktop-backdrop"></div>
+
+  <!-- Main Mobile App Shell -->
+  <div class="app-shell">
+    <!-- Dynamic Island Floating Header -->
+    <header class="sticky top-0 z-30 px-3 pt-3 pb-2 pointer-events-none">
+      <div class="glass-strong pointer-events-auto rounded-full px-3.5 py-2 flex items-center justify-between shadow-2xl shadow-black/60">
+        <!-- Brand & Player Pill -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-full bg-gradient-to-br from-crimsonLight via-crimson to-midnight flex items-center justify-center border border-cream/25 shrink-0 shadow-inner">
+            <!-- Custom SVG Logo Mark -->
+            <svg class="w-4 h-4 text-cream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" fill-opacity="0.22"></polygon>
+            </svg>
+          </div>
+          <div class="min-w-0 leading-tight">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[12px] font-extrabold tracking-tight text-cream truncate">Raische Games</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot shrink-0"></span>
+            </div>
+            <p id="headerUserName" class="text-[11px] text-softWhite/65 truncate font-medium">Tamu Raische</p>
+          </div>
+        </div>
+
+        <!-- Coins & Sound Toggle -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center gap-1 bg-midnight/90 border border-cream/15 rounded-full px-2.5 py-1">
+            <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="12" r="9" opacity="0.25"></circle>
+              <circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="2" fill="none"></circle>
+              <path d="M12 8v8M9.5 10.5c0-1.1 1.1-2 2.5-2s2.5.9 2.5 2c0 2-5 1.5-5 3.5 0 1.1 1.1 2 2.5 2s2.5-.9 2.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"></path>
+            </svg>
+            <span id="headerCoins" class="text-[11px] font-bold text-cream tabular-nums">0</span>
+          </div>
+          <button id="headerSoundBtn" type="button" aria-label="Suara" class="w-8 h-8 rounded-full bg-midnight/85 border border-cream/15 flex items-center justify-center text-cream/85 hover:text-cream active:scale-95 transition">
+            <!-- Sound icon updated by JS -->
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Scrollable Main Content -->
+    <main class="flex-1 px-4 pt-2 pb-28 no-scrollbar overflow-y-auto">
+      <!-- ==================== TAB 1: GAME (BERANDA) ==================== -->
+      <section id="tab-home" class="tab-panel animate-fade-up space-y-4">
+        <!-- Hero Banner -->
+        <div class="relative overflow-hidden rounded-[26px] p-5 border border-cream/15 bg-gradient-to-br from-midnight via-[#11192e] to-[#280c16] shadow-xl">
+          <!-- Subtle Decorative Glow -->
+          <div class="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-crimsonLight/25 blur-2xl pointer-events-none"></div>
+          <div class="absolute -bottom-10 -left-10 w-32 h-32 rounded-full bg-blue-900/30 blur-2xl pointer-events-none"></div>
+
+          <div class="relative z-10 flex items-start justify-between gap-3">
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-cream/10 text-cream border border-cream/15 mb-2">
+                Mini App Arcade
+              </span>
+              <h1 class="text-[22px] font-black tracking-tight text-softWhite leading-tight">
+                Halo, <span id="heroUserName" class="text-cream">Tamu Raische</span>!
+              </h1>
+              <p class="text-[12px] text-softWhite/70 mt-1 max-w-[235px] leading-relaxed">
+                Pilih game favoritmu, cetak rekor baru, dan kumpulkan koin harian di Raische Games.
+              </p>
+            </div>
+            <div class="w-11 h-11 rounded-2xl glass flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6 text-cream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="12" rx="4" fill="currentColor" fill-opacity="0.14"></rect>
+                <path d="M6 12h4M8 10v4"></path>
+                <circle cx="15.5" cy="11" r="0.8" fill="currentColor"></circle>
+                <circle cx="17.5" cy="13" r="0.8" fill="currentColor"></circle>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Action Row: Daily Streak & Random Play -->
+          <div class="relative z-10 mt-4 flex items-center gap-2.5">
+            <button id="dailyClaimBtn" type="button" class="flex-1 rounded-2xl px-3.5 py-2.5 glass flex items-center justify-between text-left active:scale-[0.98] transition">
+              <div>
+                <p class="text-[10px] uppercase tracking-wider font-semibold text-amber-300/90">Bonus Harian</p>
+                <p id="dailyClaimLabel" class="text-[12px] font-bold text-cream mt-0.5">Klaim +50 Koin</p>
+              </div>
+              <span id="dailyClaimBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/30">
+                Streak <span id="dailyStreakCount">0</span>
+              </span>
+            </button>
+
+            <button id="playRandomBtn" type="button" class="rounded-2xl px-4 py-2.5 glass-crimson text-cream font-bold text-[12px] flex items-center gap-1.5 shrink-0 active:scale-[0.97] transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="6 3 20 12 6 21 6 3" fill="currentColor" fill-opacity="0.25"></polygon>
+              </svg>
+              Main Acak
+            </button>
+          </div>
+        </div>
+
+        <!-- Section Header -->
+        <div class="flex items-center justify-between px-1 pt-1">
+          <h2 class="text-[14px] font-extrabold tracking-tight text-cream">Koleksi Arcade</h2>
+          <span class="text-[11px] font-medium text-softWhite/55">5 Mini-Game Siap Main</span>
+        </div>
+
+        <!-- 4 Mini-Games Grid -->
+        <div class="grid grid-cols-1 gap-3">
+          <!-- Game 1: Raische Dodge -->
+          <button type="button" data-launch="dodge" class="game-card group glass rounded-[22px] p-4 text-left flex items-center gap-3.5 hover:border-crimsonLight/50 active:scale-[0.985] transition">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-crimson/40 to-midnight border border-cream/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <svg class="w-7 h-7 text-cream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2L19 21l-7-4-7 4 7-19z" fill="currentColor" fill-opacity="0.2"></path>
+                <circle cx="12" cy="11" r="1.2" fill="currentColor"></circle>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-[15px] font-bold text-softWhite truncate">Raische Dodge</h3>
+                <span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-crimson/25 text-rose-200 border border-crimsonLight/35">Arcade</span>
+              </div>
+              <p class="text-[11.5px] text-softWhite/65 mt-0.5 leading-snug">Hindari meteor yang jatuh &amp; kumpulkan bintang emas untuk combo tinggi.</p>
+              <div class="flex items-center justify-between mt-2">
+                <span class="text-[11px] font-semibold text-cream/85">Rekor: <span id="best-dodge" class="text-amber-300 tabular-nums">0</span></span>
+                <span class="text-[11px] font-bold text-crimsonLight group-hover:translate-x-0.5 transition">Main →</span>
+              </div>
+            </div>
+          </button>
+
+          <!-- Game 2: X & O Duel -->
+          <button type="button" data-launch="ttt" class="game-card group glass rounded-[22px] p-4 text-left flex items-center gap-3.5 hover:border-crimsonLight/50 active:scale-[0.985] transition">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-900/60 to-midnight border border-cream/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <svg class="w-7 h-7 text-cream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="4" x2="10" y2="10"></line>
+                <line x1="10" y1="4" x2="4" y2="10"></line>
+                <circle cx="17" cy="17" r="3.2" fill="currentColor" fill-opacity="0.18"></circle>
+                <line x1="12" y1="2" x2="12" y2="22" opacity="0.25"></line>
+                <line x1="2" y1="12" x2="22" y2="12" opacity="0.25"></line>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-[15px] font-bold text-softWhite truncate">X &amp; O Duel</h3>
+                <span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-blue-500/20 text-blue-200 border border-blue-400/30">Strategi</span>
+              </div>
+              <p class="text-[11.5px] text-softWhite/65 mt-0.5 leading-snug">Adu taktik cepat lawan Bot pintar atau duel 2 pemain di satu layar.</p>
+              <div class="flex items-center justify-between mt-2">
+                <span class="text-[11px] font-semibold text-cream/85">Menang: <span id="best-ttt" class="text-amber-300 tabular-nums">0</span></span>
+                <span class="text-[11px] font-bold text-crimsonLight group-hover:translate-x-0.5 transition">Main →</span>
+              </div>
+            </div>
+          </button>
+
+          <!-- Game 3: Memory Match -->
+          <button type="button" data-launch="memory" class="game-card group glass rounded-[22px] p-4 text-left flex items-center gap-3.5 hover:border-crimsonLight/50 active:scale-[0.985] transition">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-900/50 to-midnight border border-cream/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <svg class="w-7 h-7 text-cream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="11" height="14" rx="2.5" fill="currentColor" fill-opacity="0.16"></rect>
+                <rect x="10" y="6" width="11" height="14" rx="2.5" fill="#0e1628"></rect>
+                <path d="M15.5 11.5l1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2z" fill="currentColor"></path>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-[15px] font-bold text-softWhite truncate">Memory Match</h3>
+                <span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">Fokus</span>
+              </div>
+              <p class="text-[11.5px] text-softWhite/65 mt-0.5 leading-snug">Cocokkan 8 pasang simbol dengan langkah efisien sebelum waktu habis.</p>
+              <div class="flex items-center justify-between mt-2">
+                <span class="text-[11px] font-semibold text-cream/85">Rekor: <span id="best-memory" class="text-amber-300 tabular-nums">0</span></span>
+                <span class="text-[11px] font-bold text-crimsonLight group-hover:translate-x-0.5 transition">Main →</span>
+              </div>
+            </div>
+          </button>
+
+          <!-- Game 4: Target Rush -->
+          <button type="button" data-launch="target" class="game-card group glass rounded-[22px] p-4 text-left flex items-center gap-3.5 hover:border-crimsonLight/50 active:scale-[0.985] transition">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-800/45 to-midnight border border-cream/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <svg class="w-7 h-7 text-cream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <circle cx="12" cy="12" r="5" fill="currentColor" fill-opacity="0.16"></circle>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-[15px] font-bold text-softWhite truncate">Target Rush</h3>
+                <span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-200 border border-amber-400/30">Refleks</span>
+              </div>
+              <p class="text-[11.5px] text-softWhite/65 mt-0.5 leading-snug">Ketuk lingkaran neon selama 25 detik dan raih multiplier combo hingga 5x.</p>
+              <div class="flex items-center justify-between mt-2">
+                <span class="text-[11px] font-semibold text-cream/85">Rekor: <span id="best-target" class="text-amber-300 tabular-nums">0</span></span>
+                <span class="text-[11px] font-bold text-crimsonLight group-hover:translate-x-0.5 transition">Main →</span>
+              </div>
+            </div>
+          </button>
+          <button type="button" data-launch="chess" class="game-card glass rounded-[22px] p-4 text-left flex items-center gap-3.5 active:scale-[0.985] transition">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-crimson/40 to-midnight border border-cream/15 flex items-center justify-center shrink-0 text-[30px] text-cream">♞&#xFE0E;</div>
+            <div class="flex-1 min-w-0">
+              <h3 class="text-[15px] font-bold text-softWhite">Raische Chess</h3>
+              <p class="text-[11.5px] text-softWhite/65 mt-0.5 leading-snug">Lawan bot atau undang teman main online.</p>
+              <span class="text-[11px] font-bold text-crimsonLight">Main →</span>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: KLASEMEN ==================== -->
+      <section id="tab-leaderboard" class="tab-panel hidden animate-fade-up space-y-4">
+        <div class="glass rounded-[24px] p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-[18px] font-extrabold text-cream">Klasemen Arcade</h2>
+              <p class="text-[11px] text-softWhite/60 mt-0.5">Peringkat diperbarui otomatis dari rekor terbarumu.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-midnight border border-cream/15 text-cream/75">
+              Simulasi Lokal
+            </span>
+          </div>
+
+          <!-- Filter Pills -->
+          <div class="flex gap-1.5 mt-4 overflow-x-auto no-scrollbar pb-0.5">
+            <button type="button" data-lb-filter="all" class="lb-filter-btn px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition glass-crimson text-cream">Semua</button>
+            <button type="button" data-lb-filter="dodge" class="lb-filter-btn px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition bg-midnight/80 text-softWhite/70 border border-cream/10">Dodge</button>
+            <button type="button" data-lb-filter="memory" class="lb-filter-btn px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition bg-midnight/80 text-softWhite/70 border border-cream/10">Memory</button>
+            <button type="button" data-lb-filter="target" class="lb-filter-btn px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition bg-midnight/80 text-softWhite/70 border border-cream/10">Target Rush</button>
+          </div>
+        </div>
+
+        <!-- Leaderboard List -->
+        <div id="leaderboardList" class="space-y-2.5">
+          <!-- Populated dynamically -->
+        </div>
+
+        <p class="text-center text-[10.5px] text-softWhite/45 px-4 leading-relaxed">
+          Catatan: Nama selain milikmu adalah data simulasi lokal untuk pratinjau tampilan klasemen.
+        </p>
+      </section>
+
+      <!-- ==================== TAB 3: PROFIL ==================== -->
+      <section id="tab-profile" class="tab-panel hidden animate-fade-up space-y-4">
+        <!-- Profile Card -->
+        <div class="glass rounded-[26px] p-5 relative overflow-hidden">
+          <div class="absolute -top-10 -right-10 w-32 h-32 rounded-full bg-crimson/20 blur-2xl pointer-events-none"></div>
+          <div class="relative z-10 flex items-center gap-4">
+            <div id="profileAvatar" class="w-16 h-16 rounded-2xl bg-gradient-to-br from-crimsonLight via-crimson to-midnight border border-cream/30 flex items-center justify-center text-[22px] font-black text-cream shadow-lg shrink-0">
+              T
+            </div>
+            <div class="min-w-0 flex-1">
+              <h2 id="profileName" class="text-[19px] font-extrabold text-softWhite truncate">Tamu Raische</h2>
+              <div class="flex items-center gap-2 mt-1 flex-wrap">
+                <span id="profileConnection" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-midnight border border-cream/15 text-cream/85">
+                  Mode Preview Browser
+                </span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-crimson/30 border border-crimsonLight/40 text-cream">
+                  Level <span id="profileLevel" class="ml-1">1</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- XP Bar -->
+          <div class="relative z-10 mt-4">
+            <div class="flex justify-between text-[10.5px] text-softWhite/65 mb-1.5">
+              <span>Progres Level</span>
+              <span id="profileXpText" class="font-semibold text-cream tabular-nums">0 / 200 XP</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-obsidian/80 border border-cream/10 overflow-hidden">
+              <div id="profileXpBar" class="h-full rounded-full bg-gradient-to-r from-crimson to-amber-300 transition-all duration-500" style="width: 10%"></div>
+            </div>
+          </div>
+
+          <!-- Stats Grid -->
+          <div class="relative z-10 grid grid-cols-3 gap-2.5 mt-4">
+            <div class="rounded-2xl bg-obsidian/60 border border-cream/10 p-3 text-center">
+              <p id="statCoins" class="text-[16px] font-extrabold text-amber-300 tabular-nums">0</p>
+              <p class="text-[10px] text-softWhite/60 mt-0.5">Total Koin</p>
+            </div>
+            <div class="rounded-2xl bg-obsidian/60 border border-cream/10 p-3 text-center">
+              <p id="statGames" class="text-[16px] font-extrabold text-cream tabular-nums">0</p>
+              <p class="text-[10px] text-softWhite/60 mt-0.5">Game Main</p>
+            </div>
+            <div class="rounded-2xl bg-obsidian/60 border border-cream/10 p-3 text-center">
+              <p id="statWins" class="text-[16px] font-extrabold text-emerald-300 tabular-nums">0</p>
+              <p class="text-[10px] text-softWhite/60 mt-0.5">Menang X&amp;O</p>
+            </div>
+          </div>
+
+          <!-- Share Profile Button -->
+          <button id="shareProfileBtn" type="button" class="relative z-10 w-full mt-4 rounded-2xl py-2.5 glass-crimson text-cream font-bold text-[12.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+            Bagikan Skor ke Telegram
+          </button>
+        </div>
+
+        <!-- Achievements -->
+        <div class="glass rounded-[24px] p-4">
+          <h3 class="text-[14px] font-extrabold text-cream mb-3">Pencapaian</h3>
+          <div id="achievementList" class="grid grid-cols-2 gap-2.5">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Settings -->
+        <div class="glass rounded-[24px] p-4 space-y-3">
+          <h3 class="text-[14px] font-extrabold text-cream">Pengaturan</h3>
+
+          <!-- Sound Toggle -->
+          <div class="flex items-center justify-between py-1">
+            <div>
+              <p class="text-[13px] font-semibold text-softWhite">Efek Suara</p>
+              <p class="text-[11px] text-softWhite/55">Suara sintetis ringan saat bermain</p>
+            </div>
+            <button id="settingSoundToggle" type="button" class="w-12 h-7 rounded-full p-0.5 transition-colors duration-200 bg-crimsonLight">
+              <span class="block w-6 h-6 rounded-full bg-cream shadow transition-transform duration-200 translate-x-5"></span>
+            </button>
+          </div>
+
+          <div class="h-px bg-cream/10"></div>
+
+          <!-- Haptic Toggle -->
+          <div class="flex items-center justify-between py-1">
+            <div>
+              <p class="text-[13px] font-semibold text-softWhite">Getaran (Haptic)</p>
+              <p class="text-[11px] text-softWhite/55">Umpan balik getar di perangkat Telegram</p>
+            </div>
+            <button id="settingHapticToggle" type="button" class="w-12 h-7 rounded-full p-0.5 transition-colors duration-200 bg-crimsonLight">
+              <span class="block w-6 h-6 rounded-full bg-cream shadow transition-transform duration-200 translate-x-5"></span>
+            </button>
+          </div>
+
+          <div class="h-px bg-cream/10"></div>
+
+          <!-- Reset Button -->
+          <button id="openResetModalBtn" type="button" class="w-full py-2.5 rounded-2xl border border-rose-500/40 bg-rose-950/35 text-rose-200 text-[12.5px] font-bold hover:bg-rose-900/40 active:scale-[0.98] transition">
+            Reset Progres Lokal
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Glass Bottom Navigation Pill -->
+    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-32px)] max-w-[398px]">
+      <div class="glass-strong rounded-full p-1.5 flex items-center justify-between shadow-2xl shadow-black/80">
+        <button type="button" data-tab="home" class="nav-btn flex-1 rounded-full py-2.5 flex flex-col items-center justify-center gap-0.5 transition glass-crimson text-cream">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="6" width="20" height="12" rx="4"></rect>
+            <path d="M6 12h4M8 10v4"></path>
+            <circle cx="15.5" cy="11" r="0.8" fill="currentColor"></circle>
+            <circle cx="17.5" cy="13" r="0.8" fill="currentColor"></circle>
+          </svg>
+          <span class="text-[10px] font-bold">Game</span>
+        </button>
+
+        <button type="button" data-tab="leaderboard" class="nav-btn flex-1 rounded-full py-2.5 flex flex-col items-center justify-center gap-0.5 transition text-softWhite/60 hover:text-cream">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+            <path d="M4 22h16"></path>
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+          </svg>
+          <span class="text-[10px] font-bold">Klasemen</span>
+        </button>
+
+        <button type="button" data-tab="profile" class="nav-btn flex-1 rounded-full py-2.5 flex flex-col items-center justify-center gap-0.5 transition text-softWhite/60 hover:text-cream">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8" r="4.5"></circle>
+            <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path>
+          </svg>
+          <span class="text-[10px] font-bold">Profil</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ==================== FULL-SCREEN GAME OVERLAY ==================== -->
+    <div id="gameOverlay" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-obsidian/95">
+      <div class="w-full max-w-[430px] h-[100dvh] flex flex-col bg-gradient-to-b from-midnight/70 via-obsidian to-obsidian relative overflow-hidden">
+        <!-- Overlay Top HUD -->
+        <div class="flex items-center justify-between px-3.5 pt-3.5 pb-2.5 shrink-0 z-20">
+          <button id="overlayBackBtn" type="button" class="w-10 h-10 rounded-full glass flex items-center justify-center text-cream active:scale-95 transition" aria-label="Kembali">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6"></path>
+            </svg>
+          </button>
+
+          <div class="glass rounded-full px-4 py-1.5 flex items-center gap-3">
+            <span id="overlayTitle" class="text-[13px] font-extrabold text-cream">Game</span>
+            <span class="w-px h-3.5 bg-cream/20"></span>
+            <span id="overlayHudStat" class="text-[12px] font-bold text-amber-300 tabular-nums">0</span>
+          </div>
+
+          <button id="overlaySoundBtn" type="button" class="w-10 h-10 rounded-full glass flex items-center justify-center text-cream active:scale-95 transition" aria-label="Suara">
+            <!-- Icon injected by JS -->
+          </button>
+        </div>
+
+        <!-- Dynamic Game Stage -->
+        <div id="gameStage" class="flex-1 relative overflow-hidden px-3 pb-4 flex flex-col">
+          <!-- Game UI rendered here dynamically -->
+        </div>
+
+        <!-- Game Over Modal Inside Overlay -->
+        <div id="gameOverModal" class="hidden absolute inset-0 z-30 bg-obsidian/80 backdrop-blur-md flex items-center justify-center p-5">
+          <div class="glass-strong w-full max-w-[340px] rounded-[28px] p-6 text-center animate-fade-up border border-cream/20 shadow-2xl">
+            <div id="goNewRecordBadge" class="hidden inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-300/40 mb-3">
+              ★ Rekor Baru!
+            </div>
+            <h3 id="goTitle" class="text-[22px] font-black text-softWhite">Permainan Selesai</h3>
+            <p id="goSubtitle" class="text-[12px] text-softWhite/65 mt-1">Kerja bagus! Terus tingkatkan skormu.</p>
+
+            <div class="grid grid-cols-2 gap-3 mt-5">
+              <div class="rounded-2xl bg-obsidian/70 border border-cream/10 p-3.5">
+                <p class="text-[10px] uppercase tracking-wider text-softWhite/55 font-semibold">Skor Akhir</p>
+                <p id="goScore" class="text-[24px] font-black text-cream tabular-nums mt-0.5">0</p>
+              </div>
+              <div class="rounded-2xl bg-obsidian/70 border border-cream/10 p-3.5">
+                <p class="text-[10px] uppercase tracking-wider text-softWhite/55 font-semibold">Bonus Koin</p>
+                <p id="goCoins" class="text-[24px] font-black text-amber-300 tabular-nums mt-0.5">+0</p>
+              </div>
+            </div>
+
+            <div class="mt-5 space-y-2.5">
+              <button id="goReplayBtn" type="button" class="w-full py-3 rounded-2xl glass-crimson text-cream font-extrabold text-[13px] active:scale-[0.98] transition">
+                Main Lagi
+              </button>
+              <button id="goShareBtn" type="button" class="w-full py-2.5 rounded-2xl glass text-cream font-bold text-[12.5px] active:scale-[0.98] transition">
+                Bagikan Skor
+              </button>
+              <button id="goExitBtn" type="button" class="w-full py-2 rounded-2xl text-softWhite/65 hover:text-cream text-[12px] font-semibold transition">
+                Pilih Game Lain
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== CUSTOM RESET CONFIRMATION MODAL ==================== -->
+    <div id="resetModal" class="fixed inset-0 z-50 hidden bg-obsidian/80 backdrop-blur-md flex items-center justify-center p-5">
+      <div class="glass-strong w-full max-w-[330px] rounded-[26px] p-6 text-center animate-fade-up border border-cream/15">
+        <h3 class="text-[18px] font-black text-cream">Reset Semua Progres?</h3>
+        <p class="text-[12px] text-softWhite/70 mt-2 leading-relaxed">
+          Skor terbaik, koin, streak harian, dan pencapaian di perangkat ini akan dihapus permanen.
+        </p>
+        <div class="grid grid-cols-2 gap-2.5 mt-5">
+          <button id="cancelResetBtn" type="button" class="py-2.5 rounded-2xl glass text-cream font-bold text-[12.5px] active:scale-95 transition">Batal</button>
+          <button id="confirmResetBtn" type="button" class="py-2.5 rounded-2xl bg-rose-600 text-white font-bold text-[12.5px] active:scale-95 transition">Ya, Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] pointer-events-none opacity-0 transition-all duration-300">
+      <div class="glass-strong rounded-full px-4 py-2 text-[12px] font-semibold text-cream shadow-2xl border border-cream/20 whitespace-nowrap">
+        <span id="toastText">Notifikasi</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ===== WAJIB DIGANTI =====
+      const APP_LINK = 'https://t.me/GANTI_NAMA_BOT/GANTI_NAMA_APP';
+      const FIREBASE_URL = 'https://GANTI-PROJECT-default-rtdb.firebaseio.com'; // tanpa garis miring di akhir
+
+      /* =====================================================================
+       * 1. TELEGRAM WEB APP SDK SAFE WRAPPER
+       * ===================================================================== */
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      const isInsideTelegram = Boolean(tg && tg.initData && tg.initData.length > 0);
+
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+          tg.disableVerticalSwipes?.();
+          if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#07080c');
+          if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#07080c');
+        } catch (e) {
+          // Safe fallback for older WebView clients
+        }
+      }
+
+      const tgUserFirstName = tg?.initDataUnsafe?.user?.first_name?.trim() || 'Tamu Raische';
+
+      /* =====================================================================
+       * 2. STATE & LOCALSTORAGE PERSISTENCE
+       * ===================================================================== */
+      const STORAGE_KEY = 'raische_games_state_v1';
+
+      const DEFAULT_STATE = {
+        coins: 120,
+        gamesPlayed: 0,
+        tttWins: 0,
+        bestScores: {
+          dodge: 0,
+          memory: 0,
+          target: 0,
+        },
+        daily: {
+          lastClaimDate: '',
+          streak: 0,
+        },
+        settings: {
+          sound: true,
+          haptic: true,
+        },
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return structuredClone(DEFAULT_STATE);
+          const parsed = JSON.parse(raw);
+          return {
+            ...DEFAULT_STATE,
+            ...parsed,
+            bestScores: { ...DEFAULT_STATE.bestScores, ...(parsed.bestScores || {}) },
+            daily: { ...DEFAULT_STATE.daily, ...(parsed.daily || {}) },
+            settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
+          };
+        } catch (e) {
+          return structuredClone(DEFAULT_STATE);
+        }
+      }
+
+      let state = loadState();
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore quota errors
+        }
+      }
+
+      /* =====================================================================
+       * 3. WEB AUDIO SYNTHESIZER (NO EXTERNAL FILES)
+       * ===================================================================== */
+      let audioCtx = null;
+
+      function ensureAudio() {
+        if (!state.settings.sound) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration = 0.08, type = 'sine', gainVal = 0.08, endFreq = null) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.01);
+      }
+
+      const SFX = {
+        click: () => playTone(520, 0.05, 'triangle', 0.06, 400),
+        coin: () => {
+          playTone(760, 0.08, 'sine', 0.09, 1080);
+          setTimeout(() => playTone(1140, 0.12, 'sine', 0.08, 1320), 65);
+        },
+        flip: () => playTone(440, 0.06, 'sine', 0.05, 620),
+        hit: () => playTone(660, 0.07, 'triangle', 0.08, 920),
+        win: () => {
+          [523, 659, 784, 1046].forEach((f, i) => {
+            setTimeout(() => playTone(f, 0.14, 'triangle', 0.09), i * 85);
+          });
+        },
+        over: () => {
+          [320, 260, 190].forEach((f, i) => {
+            setTimeout(() => playTone(f, 0.18, 'sawtooth', 0.06, f * 0.8), i * 110);
+          });
+        },
+      };
+
+      function haptic(type = 'light') {
+        if (!state.settings.haptic || !tg?.HapticFeedback) return;
+        try {
+          if (type === 'success' || type === 'error' || type === 'warning') {
+            tg.HapticFeedback.notificationOccurred(type);
+          } else {
+            tg.HapticFeedback.impactOccurred(type);
+          }
+        } catch (e) {}
+      }
+
+      /* =====================================================================
+       * 4. UI HELPERS: TOAST, SHARE, SOUND ICONS, DATE
+       * ===================================================================== */
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toastText').textContent = msg;
+        el.classList.remove('opacity-0', '-translate-y-2');
+        el.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('opacity-100', 'translate-y-0');
+          el.classList.add('opacity-0', '-translate-y-2');
+        }, 2300);
+      }
+
+      function getTodayKey() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      function shareScoreText(text) {
+        haptic('light');
+        SFX.click();
+        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(APP_LINK)}&text=${encodeURIComponent(text)}`;
+        if (tg && typeof tg.openTelegramLink === 'function') {
+          try {
+            tg.openTelegramLink(shareUrl);
+            return;
+          } catch (e) {}
+        }
+        // Fallback copy using execCommand for iframe compatibility
+        try {
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          temp.style.position = 'fixed';
+          temp.style.opacity = '0';
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand('copy');
+          document.body.removeChild(temp);
+          showToast('Skor disalin! Siap dibagikan ke Telegram.');
+        } catch (e) {
+          showToast('Gagal menyalin teks.');
+        }
+      }
+
+      function getSoundIconSvg(enabled) {
+        if (enabled) {
+          return `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>`;
+        }
+        return `<svg class="w-4 h-4 text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>`;
+      }
+
+      /* =====================================================================
+       * 5. LEADERBOARD & ACHIEVEMENTS
+       * ===================================================================== */
+      const MOCK_PLAYERS = [
+        { name: 'Raka Pratama', dodge: 480, memory: 1240, target: 420 },
+        { name: 'Nadia Kirana', dodge: 390, memory: 1380, target: 350 },
+        { name: 'Dimas Saputra', dodge: 520, memory: 980, target: 510 },
+        { name: 'Sinta Wijaya', dodge: 270, memory: 1120, target: 390 },
+        { name: 'Bagas Mahendra', dodge: 340, memory: 860, target: 290 },
+      ];
+
+      let currentLbFilter = 'all';
+
+      function renderLeaderboard() {
+        const listEl = document.getElementById('leaderboardList');
+        const userTotal = state.bestScores.dodge + state.bestScores.memory + state.bestScores.target;
+
+        const entries = MOCK_PLAYERS.map((p) => ({
+          name: p.name,
+          isMe: false,
+          score: currentLbFilter === 'all' ? p.dodge + p.memory + p.target : p[currentLbFilter],
+        }));
+
+        entries.push({
+          name: tgUserFirstName,
+          isMe: true,
+          score: currentLbFilter === 'all' ? userTotal : state.bestScores[currentLbFilter],
+        });
+
+        entries.sort((a, b) => b.score - a.score);
+
+        listEl.innerHTML = entries
+          .map((item, idx) => {
+            const rank = idx + 1;
+            const rankStyle =
+              rank === 1
+                ? 'bg-amber-400/20 text-amber-300 border-amber-300/40'
+                : rank === 2
+                ? 'bg-slate-300/20 text-slate-200 border-slate-300/35'
+                : rank === 3
+                ? 'bg-orange-500/20 text-orange-300 border-orange-400/35'
+                : 'bg-obsidian/70 text-softWhite/60 border-cream/10';
+            const cardBorder = item.isMe ? 'border-crimsonLight/60 bg-crimson/15' : '';
+            return `
+              <div class="glass ${cardBorder} rounded-2xl px-3.5 py-3 flex items-center gap-3">
+                <div class="w-8 h-8 rounded-xl border ${rankStyle} flex items-center justify-center text-[12px] font-black shrink-0 tabular-nums">
+                  ${rank}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <p class="text-[13px] font-bold text-softWhite truncate">${item.name.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>
+                    ${item.isMe ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-crimsonLight/30 text-cream border border-crimsonLight/50">Kamu</span>' : ''}
+                  </div>
+                  <p class="text-[10.5px] text-softWhite/55">${currentLbFilter === 'all' ? 'Skor Gabungan' : 'Rekor Terbaik'}</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-[14px] font-black text-cream tabular-nums">${item.score.toLocaleString('id-ID')}</p>
+                  <p class="text-[9.5px] text-softWhite/45 uppercase font-semibold">Poin</p>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      const ACHIEVEMENTS = [
+        { id: 'first', title: 'Langkah Pertama', desc: 'Mainkan 1 game', check: (s) => s.gamesPlayed >= 1, icon: '🎮' },
+        { id: 'coins', title: 'Kolektor Koin', desc: 'Miliki 250+ koin', check: (s) => s.coins >= 250, icon: '🪙' },
+        { id: 'reflex', title: 'Refleks Kilat', desc: 'Skor 150+ di Target Rush', check: (s) => s.bestScores.target >= 150, icon: '⚡' },
+        { id: 'memory', title: 'Master Memori', desc: 'Skor 800+ di Memory Match', check: (s) => s.bestScores.memory >= 800, icon: '🧠' },
+      ];
+
+      function renderAchievements() {
+        const container = document.getElementById('achievementList');
+        container.innerHTML = ACHIEVEMENTS.map((a) => {
+          const unlocked = a.check(state);
+          return `
+            <div class="rounded-2xl p-3 border transition ${
+              unlocked
+                ? 'bg-gradient-to-br from-crimson/20 to-midnight border-cream/25'
+                : 'bg-obsidian/50 border-cream/10 opacity-55'
+            }">
+              <div class="flex items-center justify-between">
+                <span class="text-[18px]">${a.icon}</span>
+                <span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full ${
+                  unlocked ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-softWhite/50'
+                }">${unlocked ? 'Terbuka' : 'Terkunci'}</span>
+              </div>
+              <p class="text-[12px] font-bold text-cream mt-2 leading-tight">${a.title}</p>
+              <p class="text-[10px] text-softWhite/60 mt-0.5 leading-snug">${a.desc}</p>
+            </div>
+          `;
+        }).join('');
+      }
+
+      /* =====================================================================
+       * 6. SYNC GLOBAL UI
+       * ===================================================================== */
+      function syncUI() {
+        document.getElementById('headerUserName').textContent = tgUserFirstName;
+        document.getElementById('heroUserName').textContent = tgUserFirstName;
+        document.getElementById('profileName').textContent = tgUserFirstName;
+        document.getElementById('profileAvatar').textContent = (tgUserFirstName[0] || 'T').toUpperCase();
+        document.getElementById('profileConnection').textContent = isInsideTelegram
+          ? 'Terhubung Telegram'
+          : 'Mode Preview Browser';
+
+        document.getElementById('headerCoins').textContent = state.coins.toLocaleString('id-ID');
+        document.getElementById('statCoins').textContent = state.coins.toLocaleString('id-ID');
+        document.getElementById('statGames').textContent = state.gamesPlayed;
+        document.getElementById('statWins').textContent = state.tttWins;
+
+        // Level calculation from coins + games
+        const totalXp = state.coins + state.gamesPlayed * 25;
+        const level = Math.floor(totalXp / 200) + 1;
+        const xpInLevel = totalXp % 200;
+        document.getElementById('profileLevel').textContent = level;
+        document.getElementById('profileXpText').textContent = `${xpInLevel} / 200 XP`;
+        document.getElementById('profileXpBar').style.width = `${Math.max(8, (xpInLevel / 200) * 100)}%`;
+
+        // Best scores
+        document.getElementById('best-dodge').textContent = state.bestScores.dodge;
+        document.getElementById('best-ttt').textContent = state.tttWins;
+        document.getElementById('best-memory').textContent = state.bestScores.memory;
+        document.getElementById('best-target').textContent = state.bestScores.target;
+
+        // Daily Streak
+        const today = getTodayKey();
+        const claimed = state.daily.lastClaimDate === today;
+        document.getElementById('dailyStreakCount').textContent = state.daily.streak;
+        document.getElementById('dailyClaimLabel').textContent = claimed ? 'Sudah Diklaim' : 'Klaim +50 Koin';
+        const dailyBtn = document.getElementById('dailyClaimBtn');
+        dailyBtn.classList.toggle('opacity-70', claimed);
+
+        // Sound icons
+        const iconSvg = getSoundIconSvg(state.settings.sound);
+        document.getElementById('headerSoundBtn').innerHTML = iconSvg;
+        document.getElementById('overlaySoundBtn').innerHTML = iconSvg;
+
+        // Toggles in Profile
+        const soundBtn = document.getElementById('settingSoundToggle');
+        soundBtn.className = `w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${state.settings.sound ? 'bg-crimsonLight' : 'bg-white/15'}`;
+        soundBtn.firstElementChild.className = `block w-6 h-6 rounded-full bg-cream shadow transition-transform duration-200 ${state.settings.sound ? 'translate-x-5' : 'translate-x-0'}`;
+
+        const hapticBtn = document.getElementById('settingHapticToggle');
+        hapticBtn.className = `w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${state.settings.haptic ? 'bg-crimsonLight' : 'bg-white/15'}`;
+        hapticBtn.firstElementChild.className = `block w-6 h-6 rounded-full bg-cream shadow transition-transform duration-200 ${state.settings.haptic ? 'translate-x-5' : 'translate-x-0'}`;
+
+        renderLeaderboard();
+        renderAchievements();
+      }
+
+      /* =====================================================================
+       * 7. NAVIGATION & OVERLAY MANAGEMENT
+       * ===================================================================== */
+      let activeGameId = null;
+      let activeCleanup = null;
+      let lastGameOverInfo = { gameName: '', score: 0 };
+
+      function switchTab(tabId) {
+        haptic('light');
+        SFX.click();
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+        const target = document.getElementById(`tab-${tabId}`);
+        if (target) target.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          const isActive = btn.dataset.tab === tabId;
+          btn.classList.toggle('glass-crimson', isActive);
+          btn.classList.toggle('text-cream', isActive);
+          btn.classList.toggle('text-softWhite/60', !isActive);
+        });
+      }
+
+      function closeGameOverlay() {
+        tg?.BackButton?.hide();
+        if (typeof activeCleanup === 'function') {
+          activeCleanup();
+          activeCleanup = null;
+        }
+        activeGameId = null;
+        document.getElementById('gameOverModal').classList.add('hidden');
+        document.getElementById('gameOverlay').classList.add('hidden');
+        document.getElementById('gameStage').innerHTML = '';
+        syncUI();
+      }
+
+      function showGameOver({ title, subtitle, score, coinsEarned, isNewRecord, gameName }) {
+        lastGameOverInfo = { gameName, score };
+        document.getElementById('goTitle').textContent = title;
+        document.getElementById('goSubtitle').textContent = subtitle;
+        document.getElementById('goScore').textContent = score.toLocaleString('id-ID');
+        document.getElementById('goCoins').textContent = `+${coinsEarned}`;
+        document.getElementById('goNewRecordBadge').classList.toggle('hidden', !isNewRecord);
+        document.getElementById('gameOverModal').classList.remove('hidden');
+      }
+
+      function launchGame(gameId, joinCode) {
+        tg?.BackButton?.show();
+        ensureAudio();
+        haptic('medium');
+        SFX.click();
+        if (typeof activeCleanup === 'function') {
+          activeCleanup();
+          activeCleanup = null;
+        }
+        activeGameId = gameId;
+        document.getElementById('gameOverModal').classList.add('hidden');
+        document.getElementById('gameOverlay').classList.remove('hidden');
+        const stage = document.getElementById('gameStage');
+        stage.innerHTML = '';
+
+        if (gameId === 'dodge') {
+          document.getElementById('overlayTitle').textContent = 'Raische Dodge';
+          activeCleanup = startDodgeGame(stage);
+        } else if (gameId === 'ttt') {
+          document.getElementById('overlayTitle').textContent = 'X & O Duel';
+          activeCleanup = startTicTacToeGame(stage);
+        } else if (gameId === 'memory') {
+          document.getElementById('overlayTitle').textContent = 'Memory Match';
+          activeCleanup = startMemoryGame(stage);
+        } else if (gameId === 'chess') {
+          document.getElementById('overlayTitle').textContent = 'Raische Chess';
+          activeCleanup = startChessGame(stage, joinCode);
+        } else if (gameId === 'target') {
+          document.getElementById('overlayTitle').textContent = 'Target Rush';
+          activeCleanup = startTargetRushGame(stage);
+        }
+      }
+
+      /* =====================================================================
+       * GAME 1: RAISCHE DODGE (HTML5 CANVAS)
+       * ===================================================================== */
+      function startDodgeGame(stage) {
+        stage.innerHTML = `
+          <div class="relative flex-1 rounded-[24px] overflow-hidden border border-cream/15 bg-obsidian shadow-inner">
+            <canvas id="dodgeCanvas"></canvas>
+            <div id="dodgeHint" class="absolute bottom-4 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full glass text-[11px] font-semibold text-cream/85 pointer-events-none">
+              Geser layar / tombol ← → untuk menghindar
+            </div>
+          </div>
+        `;
+
+        const canvas = document.getElementById('dodgeCanvas');
+        const ctx = canvas.getContext('2d');
+        const hud = document.getElementById('overlayHudStat');
+        const hint = document.getElementById('dodgeHint');
+
+        let w = 360;
+        let h = 560;
+        function resize() {
+          const rect = canvas.parentElement.getBoundingClientRect();
+          w = rect.width;
+          h = rect.height;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        const player = { x: w / 2, y: h - 78, targetX: w / 2, r: 16 };
+        let items = [];
+        let particles = [];
+        let score = 0;
+        let combo = 0;
+        let frame = 0;
+        let alive = true;
+        let rafId = null;
+        let keys = { left: false, right: false };
+
+        hud.textContent = '0';
+
+        function spawnParticles(x, y, color, count = 10) {
+          for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 1.5 + Math.random() * 3.5;
+            particles.push({
+              x,
+              y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              life: 1,
+              color,
+              r: 2 + Math.random() * 2.5,
+            });
+          }
+        }
+
+        function onPointerMove(e) {
+          const rect = canvas.getBoundingClientRect();
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          player.targetX = Math.max(player.r + 8, Math.min(w - player.r - 8, clientX - rect.left));
+          if (hint) hint.style.opacity = '0';
+        }
+        function onKeyDown(e) {
+          if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+          if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+          if (hint) hint.style.opacity = '0';
+        }
+        function onKeyUp(e) {
+          if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+          if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+        }
+
+        canvas.addEventListener('touchmove', onPointerMove, { passive: true });
+        canvas.addEventListener('touchstart', onPointerMove, { passive: true });
+        canvas.addEventListener('mousemove', (e) => {
+          if (e.buttons === 1 || e.pointerType === 'mouse') onPointerMove(e);
+        });
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('keyup', onKeyUp);
+
+        function endGame() {
+          if (!alive) return;
+          alive = false;
+          SFX.over();
+          haptic('error');
+          spawnParticles(player.x, player.y, '#c8233c', 22);
+
+          state.gamesPlayed += 1;
+          const isNewRecord = score > state.bestScores.dodge;
+          if (isNewRecord) state.bestScores.dodge = score;
+          const coinsEarned = Math.max(5, Math.floor(score / 12));
+          state.coins += coinsEarned;
+          saveState();
+
+          showGameOver({
+            title: 'Game Over',
+            subtitle: combo >= 3 ? `Combo terbaikmu terasa cepat!` : 'Hati-hati dengan meteor crimson berikutnya.',
+            score,
+            coinsEarned,
+            isNewRecord,
+            gameName: 'Raische Dodge',
+          });
+        }
+
+        let lastTs = 0;
+        function loop(ts) {
+          if (!alive) return;
+          if (ts - lastTs < 1000 / 60 - 1) { rafId = requestAnimationFrame(loop); return; }
+          lastTs = Math.max(lastTs + 1000 / 60, ts - 1000 / 60);
+          frame++;
+          const difficulty = 1 + Math.min(2.4, score / 320);
+
+          if (keys.left) player.targetX -= 7;
+          if (keys.right) player.targetX += 7;
+          player.targetX = Math.max(player.r + 8, Math.min(w - player.r - 8, player.targetX));
+          player.x += (player.targetX - player.x) * 0.24;
+
+          // Clear with subtle dark gradient
+          ctx.fillStyle = '#07080c';
+          ctx.fillRect(0, 0, w, h);
+
+          // Moving star grid lines
+          ctx.strokeStyle = 'rgba(243, 236, 225, 0.04)';
+          ctx.lineWidth = 1;
+          const offset = (frame * 2.2 * difficulty) % 44;
+          for (let y = offset; y < h; y += 44) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+
+          // Spawn obstacles & coins
+          if (frame % Math.max(18, Math.floor(38 - difficulty * 7)) === 0) {
+            const isCoin = Math.random() < 0.34;
+            items.push({
+              x: 24 + Math.random() * (w - 48),
+              y: -24,
+              r: isCoin ? 11 : 13 + Math.random() * 10,
+              vy: (isCoin ? 3.2 : 3.4 + Math.random() * 1.4) * difficulty,
+              isCoin,
+              rot: Math.random() * Math.PI * 2,
+            });
+          }
+
+          // Update items
+          for (let i = items.length - 1; i >= 0; i--) {
+            const it = items[i];
+            it.y += it.vy;
+            it.rot += 0.04;
+
+            if (it.isCoin) {
+              ctx.save();
+              ctx.translate(it.x, it.y);
+              ctx.fillStyle = '#fbbf24';
+              ctx.shadowColor = '#f59e0b';
+              ctx.shadowBlur = 12;
+              ctx.beginPath();
+              ctx.arc(0, 0, it.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.translate(it.x, it.y);
+              ctx.rotate(it.rot);
+              ctx.fillStyle = '#9e1b32';
+              ctx.strokeStyle = '#f3ece1';
+              ctx.lineWidth = 1.4;
+              ctx.shadowColor = '#c8233c';
+              ctx.shadowBlur = 10;
+              ctx.beginPath();
+              ctx.roundRect(-it.r, -it.r, it.r * 2, it.r * 2, 6);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            const dist = Math.hypot(it.x - player.x, it.y - player.y);
+            if (dist < it.r + player.r - 3) {
+              if (it.isCoin) {
+                combo++;
+                const bonus = 15 + Math.min(25, combo * 2);
+                score += bonus;
+                hud.textContent = score;
+                SFX.coin();
+                haptic('light');
+                spawnParticles(it.x, it.y, '#fbbf24', 10);
+                items.splice(i, 1);
+                continue;
+              } else {
+                endGame();
+                return;
+              }
+            }
+
+            if (it.y > h + 30) {
+              if (!it.isCoin) {
+                score += 5;
+                hud.textContent = score;
+              }
+              items.splice(i, 1);
+            }
+          }
+
+          // Particles
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.04;
+            if (p.life <= 0) {
+              particles.splice(i, 1);
+              continue;
+            }
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+
+          // Player Ship (Sleek Diamond)
+          ctx.save();
+          ctx.translate(player.x, player.y);
+          ctx.fillStyle = '#f3ece1';
+          ctx.shadowColor = '#f3ece1';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.moveTo(0, -18);
+          ctx.lineTo(14, 14);
+          ctx.lineTo(0, 7);
+          ctx.lineTo(-14, 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          rafId = requestAnimationFrame(loop);
+        }
+
+        rafId = requestAnimationFrame(loop);
+
+        return function cleanup() {
+          alive = false;
+          if (rafId) cancelAnimationFrame(rafId);
+          window.removeEventListener('resize', resize);
+          window.removeEventListener('keydown', onKeyDown);
+          window.removeEventListener('keyup', onKeyUp);
+        };
+      }
+
+      /* =====================================================================
+       * GAME 2: X & O DUEL (TIC-TAC-TOE)
+       * ===================================================================== */
+      function startTicTacToeGame(stage) {
+        let mode = 'bot'; // 'bot' | 'pvp'
+        let board = Array(9).fill(null);
+        let turn = 'X';
+        let active = true;
+        let session = { x: 0, draw: 0, o: 0 };
+        const hud = document.getElementById('overlayHudStat');
+
+        const winLines = [
+          [0, 1, 2], [3, 4, 5], [6, 7, 8],
+          [0, 3, 6], [1, 4, 7], [2, 5, 8],
+          [0, 4, 8], [2, 4, 6],
+        ];
+
+        function checkWinner(b) {
+          for (const line of winLines) {
+            const [a, c, d] = line;
+            if (b[a] && b[a] === b[c] && b[a] === b[d]) {
+              return { winner: b[a], line };
+            }
+          }
+          if (b.every(Boolean)) return { winner: 'draw', line: [] };
+          return null;
+        }
+
+        function botPickMove() {
+          // 1. Try winning move
+          for (let i = 0; i < 9; i++) {
+            if (!board[i]) {
+              board[i] = 'O';
+              if (checkWinner(board)?.winner === 'O') { board[i] = null; return i; }
+              board[i] = null;
+            }
+          }
+          // 2. Block player win
+          for (let i = 0; i < 9; i++) {
+            if (!board[i]) {
+              board[i] = 'X';
+              if (checkWinner(board)?.winner === 'X') { board[i] = null; return i; }
+              board[i] = null;
+            }
+          }
+          // 3. Center or corners
+          if (!board[4]) return 4;
+          const empty = board.map((v, i) => (v ? null : i)).filter((v) => v !== null);
+          return empty[Math.floor(Math.random() * empty.length)];
+        }
+
+        function render(winLine = [], statusText = null) {
+          hud.textContent = `${session.x} - ${session.o}`;
+          stage.innerHTML = `
+            <div class="flex-1 flex flex-col justify-center gap-4 px-1">
+              <!-- Mode Toggle -->
+              <div class="glass rounded-full p-1 flex items-center max-w-[260px] mx-auto w-full">
+                <button type="button" data-mode="bot" class="ttt-mode flex-1 py-1.5 rounded-full text-[11.5px] font-bold transition ${mode === 'bot' ? 'glass-crimson text-cream' : 'text-softWhite/60'}">Lawan Bot</button>
+                <button type="button" data-mode="pvp" class="ttt-mode flex-1 py-1.5 rounded-full text-[11.5px] font-bold transition ${mode === 'pvp' ? 'glass-crimson text-cream' : 'text-softWhite/60'}">2 Pemain</button>
+              </div>
+
+              <!-- Score Strip -->
+              <div class="grid grid-cols-3 gap-2">
+                <div class="glass rounded-2xl py-2.5 text-center">
+                  <p class="text-[10px] font-bold text-cream/70 uppercase">X (${mode === 'bot' ? 'Kamu' : 'P1'})</p>
+                  <p class="text-[18px] font-black text-cream tabular-nums">${session.x}</p>
+                </div>
+                <div class="glass rounded-2xl py-2.5 text-center">
+                  <p class="text-[10px] font-bold text-softWhite/55 uppercase">Seri</p>
+                  <p class="text-[18px] font-black text-softWhite/80 tabular-nums">${session.draw}</p>
+                </div>
+                <div class="glass rounded-2xl py-2.5 text-center">
+                  <p class="text-[10px] font-bold text-rose-300 uppercase">O (${mode === 'bot' ? 'Bot' : 'P2'})</p>
+                  <p class="text-[18px] font-black text-rose-300 tabular-nums">${session.o}</p>
+                </div>
+              </div>
+
+              <!-- Turn Indicator -->
+              <p class="text-center text-[13px] font-bold text-cream/90">
+                ${statusText || `Giliran: ${turn === 'X' ? 'X' : 'O'}`}
+              </p>
+
+              <!-- 3x3 Board -->
+              <div class="grid grid-cols-3 gap-2.5 max-w-[310px] mx-auto w-full aspect-square">
+                ${board
+                  .map((val, idx) => {
+                    const isWin = winLine.includes(idx);
+                    const color = val === 'X' ? 'text-cream' : 'text-crimsonLight';
+                    return `<button type="button" data-cell="${idx}" class="glass ${isWin ? 'ttt-win-cell' : ''} rounded-[22px] text-[42px] font-black ${color} flex items-center justify-center active:scale-95 transition">${val || ''}</button>`;
+                  })
+                  .join('')}
+              </div>
+
+              <button id="tttResetBtn" type="button" class="mx-auto px-5 py-2 rounded-full glass text-[12px] font-bold text-cream/85 hover:text-cream active:scale-95 transition">
+                Ulang Ronde
+              </button>
+            </div>
+          `;
+
+          stage.querySelectorAll('.ttt-mode').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              clearTimeout(botTimer);
+              mode = btn.dataset.mode;
+              board = Array(9).fill(null);
+              turn = 'X';
+              active = true;
+              SFX.click();
+              haptic('light');
+              render();
+            });
+          });
+
+          stage.querySelector('#tttResetBtn').addEventListener('click', () => {
+            clearTimeout(botTimer);
+            board = Array(9).fill(null);
+            turn = 'X';
+            active = true;
+            SFX.click();
+            render();
+          });
+
+          stage.querySelectorAll('[data-cell]').forEach((cell) => {
+            cell.addEventListener('click', () => {
+              const idx = Number(cell.dataset.cell);
+              if (!active || board[idx] || (mode === 'bot' && turn === 'O')) return;
+              makeMove(idx);
+            });
+          });
+        }
+
+        function finishRound(res) {
+          active = false;
+          if (res.winner === 'X') {
+            session.x++;
+            state.tttWins++;
+            state.gamesPlayed++;
+            state.coins += 20;
+            saveState();
+            SFX.win();
+            haptic('success');
+            render(res.line, '🎉 X Menang! (+20 Koin)');
+          } else if (res.winner === 'O') {
+            session.o++;
+            state.gamesPlayed++;
+            state.coins += 5;
+            saveState();
+            SFX.over();
+            haptic('error');
+            render(res.line, mode === 'bot' ? 'Bot Menang!' : '🎉 O Menang!');
+          } else {
+            session.draw++;
+            state.gamesPlayed++;
+            state.coins += 10;
+            saveState();
+            SFX.coin();
+            haptic('light');
+            render([], 'Seri! (+10 Koin)');
+          }
+        }
+
+        let botTimer = null;
+        function makeMove(idx) {
+          board[idx] = turn;
+          SFX.hit();
+          haptic('light');
+          const res = checkWinner(board);
+          if (res) {
+            finishRound(res);
+            return;
+          }
+          turn = turn === 'X' ? 'O' : 'X';
+          render();
+
+          if (mode === 'bot' && turn === 'O' && active) {
+            botTimer = setTimeout(() => {
+              if (!active) return;
+              const botIdx = botPickMove();
+              if (botIdx !== undefined) makeMove(botIdx);
+            }, 340);
+          }
+        }
+
+        render();
+        return function cleanup() {
+          if (botTimer) clearTimeout(botTimer);
+        };
+      }
+
+      /* =====================================================================
+       * GAME 3: MEMORY MATCH
+       * ===================================================================== */
+      function startMemoryGame(stage) {
+        const symbols = ['🚀', '💎', '🔥', '🎯', '⚡', '🌙', '👑', '🎲'];
+        const deck = [...symbols, ...symbols].sort(() => Math.random() - 0.5);
+        let flipped = [];
+        let matched = new Set();
+        let moves = 0;
+        let timeLeft = 60;
+        let locked = false;
+        let timerId = null;
+        const hud = document.getElementById('overlayHudStat');
+
+        function updateHud() {
+          hud.textContent = `${timeLeft}d · ${moves} lgk`;
+        }
+
+        stage.innerHTML = `
+          <div class="flex-1 flex flex-col justify-center gap-4 px-1">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[12px] font-bold text-cream/80">Cocokkan 8 Pasang Simbol</span>
+              <span id="memMatchCount" class="text-[12px] font-extrabold text-emerald-300">0 / 8</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2.5 max-w-[340px] mx-auto w-full">
+              ${deck
+                .map(
+                  (sym, idx) => `
+                  <button type="button" data-idx="${idx}" class="memory-card memory-scene aspect-square w-full active:scale-95 transition">
+                    <div class="memory-card-inner">
+                      <div class="memory-face memory-front">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cream/25"></span>
+                      </div>
+                      <div class="memory-face memory-back">
+                        <span class="text-[26px]">${sym}</span>
+                      </div>
+                    </div>
+                  </button>`
+                )
+                .join('')}
+            </div>
+          </div>
+        `;
+
+        updateHud();
+
+        function finish(won) {
+          clearInterval(timerId);
+          locked = true;
+          const score = won ? Math.max(200, timeLeft * 18 + Math.max(0, 400 - moves * 12)) : matched.size * 50;
+          state.gamesPlayed += 1;
+          const isNewRecord = score > state.bestScores.memory;
+          if (isNewRecord) state.bestScores.memory = score;
+          const coinsEarned = won ? 35 : Math.max(5, matched.size * 3);
+          state.coins += coinsEarned;
+          saveState();
+          won ? SFX.win() : SFX.over();
+          haptic(won ? 'success' : 'error');
+
+          showGameOver({
+            title: won ? 'Hebat! Selesai!' : 'Waktu Habis',
+            subtitle: won ? `Tuntas dalam ${moves} langkah dengan sisa ${timeLeft} detik.` : `Kamu berhasil mencocokkan ${matched.size} pasang.`,
+            score,
+            coinsEarned,
+            isNewRecord,
+            gameName: 'Memory Match',
+          });
+        }
+
+        timerId = setInterval(() => {
+          timeLeft--;
+          updateHud();
+          if (timeLeft <= 0) finish(false);
+        }, 1000);
+
+        stage.querySelectorAll('.memory-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const idx = Number(card.dataset.idx);
+            if (locked || matched.has(idx) || flipped.includes(idx)) return;
+            SFX.flip();
+            haptic('light');
+            card.classList.add('flipped');
+            flipped.push(idx);
+
+            if (flipped.length === 2) {
+              moves++;
+              updateHud();
+              locked = true;
+              const [a, b] = flipped;
+              const cardA = stage.querySelector(`[data-idx="${a}"]`);
+              const cardB = stage.querySelector(`[data-idx="${b}"]`);
+              if (deck[a] === deck[b]) {
+                matched.add(a);
+                matched.add(b);
+                cardA.classList.add('matched');
+                cardB.classList.add('matched');
+                flipped = [];
+                locked = false;
+                SFX.coin();
+                haptic('success');
+                document.getElementById('memMatchCount').textContent = `${matched.size / 2} / 8`;
+                if (matched.size === deck.length) finish(true);
+              } else {
+                setTimeout(() => {
+                  cardA.classList.remove('flipped');
+                  cardB.classList.remove('flipped');
+                  flipped = [];
+                  locked = false;
+                }, 620);
+              }
+            }
+          });
+        });
+
+        return function cleanup() {
+          clearInterval(timerId);
+        };
+      }
+
+      /* =====================================================================
+       * GAME 4: TARGET RUSH (25 SECONDS)
+       * ===================================================================== */
+      function startTargetRushGame(stage) {
+        let timeLeft = 25;
+        let score = 0;
+        let combo = 0;
+        let running = true;
+        let timerId = null;
+        let spawnId = null;
+        const hud = document.getElementById('overlayHudStat');
+
+        stage.innerHTML = `
+          <div class="flex-1 flex flex-col gap-3">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[12px] font-bold text-cream/85">Combo: <span id="trCombo" class="text-amber-300">1x</span></span>
+              <span id="trTime" class="text-[12px] font-bold text-cream tabular-nums">25d</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-obsidian border border-cream/10 overflow-hidden">
+              <div id="trBar" class="h-full bg-gradient-to-r from-crimson to-amber-300 transition-all duration-200" style="width: 100%"></div>
+            </div>
+            <div id="trArena" class="flex-1 relative rounded-[24px] glass border border-cream/15 overflow-hidden">
+              <p id="trHint" class="absolute inset-0 flex items-center justify-center text-[12px] text-softWhite/45 font-semibold pointer-events-none">
+                Ketuk lingkaran secepat mungkin!
+              </p>
+            </div>
+          </div>
+        `;
+
+        const arena = document.getElementById('trArena');
+        const trBar = document.getElementById('trBar');
+        const trTime = document.getElementById('trTime');
+        const trCombo = document.getElementById('trCombo');
+        const trHint = document.getElementById('trHint');
+
+        hud.textContent = '0';
+
+        function spawnTarget() {
+          if (!running) return;
+          if (trHint) trHint.remove();
+          const isGold = Math.random() < 0.22;
+          const size = isGold ? 46 : 54;
+          const rect = arena.getBoundingClientRect();
+          const x = size / 2 + 12 + Math.random() * Math.max(40, rect.width - size - 24);
+          const y = size / 2 + 12 + Math.random() * Math.max(40, rect.height - size - 24);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `target-node absolute rounded-full flex items-center justify-center font-black text-[12px] shadow-xl border-2 ${
+            isGold
+              ? 'bg-gradient-to-br from-amber-300 to-amber-500 border-cream text-obsidian'
+              : 'bg-gradient-to-br from-crimsonLight to-crimson border-cream/80 text-cream'
+          }`;
+          btn.style.width = `${size}px`;
+          btn.style.height = `${size}px`;
+          btn.style.left = `${x}px`;
+          btn.style.top = `${y}px`;
+          btn.textContent = isGold ? '★' : '+';
+
+          const life = isGold ? 950 : 1250;
+          const removeTimer = setTimeout(() => {
+            if (btn.parentElement) {
+              btn.remove();
+              combo = 0;
+              trCombo.textContent = '1x';
+            }
+          }, life);
+
+          btn.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            clearTimeout(removeTimer);
+            btn.remove();
+            combo = Math.min(5, combo + 1);
+            const pts = (isGold ? 25 : 10) * combo;
+            score += pts;
+            hud.textContent = score;
+            trCombo.textContent = `${combo}x`;
+            isGold ? SFX.coin() : SFX.hit();
+            haptic('light');
+          });
+
+          arena.appendChild(btn);
+        }
+
+        timerId = setInterval(() => {
+          timeLeft--;
+          trTime.textContent = `${timeLeft}d`;
+          trBar.style.width = `${(timeLeft / 25) * 100}%`;
+          if (timeLeft <= 0) {
+            running = false;
+            clearInterval(timerId);
+            clearInterval(spawnId);
+            arena.innerHTML = '';
+            state.gamesPlayed += 1;
+            const isNewRecord = score > state.bestScores.target;
+            if (isNewRecord) state.bestScores.target = score;
+            const coinsEarned = Math.max(8, Math.floor(score / 18));
+            state.coins += coinsEarned;
+            saveState();
+            SFX.win();
+            haptic('success');
+
+            showGameOver({
+              title: 'Waktu Habis!',
+              subtitle: 'Refleks yang mantap di Target Rush.',
+              score,
+              coinsEarned,
+              isNewRecord,
+              gameName: 'Target Rush',
+            });
+          }
+        }, 1000);
+
+        spawnTarget();
+        spawnId = setInterval(spawnTarget, 620);
+
+        return function cleanup() {
+          running = false;
+          clearInterval(timerId);
+          clearInterval(spawnId);
+        };
+      }
+
+      /* =====================================================================
+       * GAME 5: RAISCHE CHESS (BOT + ONLINE)
+       * ===================================================================== */
+      function startChessGame(stage, joinCode) {
+        const hud = document.getElementById('overlayHudStat');
+        const PIECE = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+        const VALUE = { p: 1, n: 3, b: 3.2, r: 5, q: 9, k: 0 };
+        const myId = String(tg?.initDataUnsafe?.user?.id || getLocalId());
+        let game, mode, me = 'w', level = 'easy', sel = null, last = [];
+        let code = null, es = null, room = null, botTimer = null, done = false, alive = true;
+        hud.textContent = 'Catur';
+
+        function getLocalId() {
+          let id = null;
+          try { id = localStorage.getItem('raische_pid'); } catch (e) {}
+          if (!id) {
+            id = 'g' + Math.random().toString(36).slice(2, 10);
+            try { localStorage.setItem('raische_pid', id); } catch (e) {}
+          }
+          return id;
+        }
+        const btn = (id, text, main) => `<button type="button" id="${id}" class="w-full py-3 rounded-2xl ${main ? 'glass-crimson' : 'glass'} text-cream font-bold text-[13px] active:scale-[0.98] transition">${text}</button>`;
+        const on = (id, fn) => stage.querySelector('#' + id).addEventListener('click', () => { SFX.click(); fn(); });
+        const screen = (html) => { stage.innerHTML = `<div class="flex-1 flex flex-col justify-center gap-3 px-2">${html}</div>`; };
+
+        function stopOnline() { if (es) es.close(); es = null; room = null; code = null; }
+
+        function menu() {
+          stopOnline(); clearTimeout(botTimer); mode = null;
+          screen(btn('cBot', '🤖 Lawan Bot', true) + btn('cInv', '👥 Ajak Teman') +
+            `<input id="cCode" maxlength="6" placeholder="Kode undangan" class="w-full py-3 rounded-2xl bg-midnight border border-cream/20 text-center text-cream uppercase">` +
+            btn('cJoin', '🔑 Masuk dengan Kode'));
+          on('cBot', botSetup);
+          on('cInv', createRoom);
+          on('cJoin', () => joinRoom(stage.querySelector('#cCode').value));
+        }
+
+        function botSetup() {
+          screen('<p class="text-center text-cream font-bold">Pilih tingkat dan warna</p>' +
+            btn('eW', 'Mudah, main putih', true) + btn('eB', 'Mudah, main hitam') +
+            btn('mW', 'Sedang, main putih', true) + btn('mB', 'Sedang, main hitam') + btn('cBack', 'Kembali'));
+          [['eW', 'easy', 'w'], ['eB', 'easy', 'b'], ['mW', 'mid', 'w'], ['mB', 'mid', 'b']].forEach(([id, l, c]) =>
+            on(id, () => { level = l; me = c; startBot(); }));
+          on('cBack', menu);
+        }
+
+        function startBot() {
+          clearTimeout(botTimer);
+          mode = 'bot'; game = new Chess(); sel = null; last = []; done = false;
+          draw(); botTurn();
+        }
+
+        /* --- Bot --- */
+        function material() {
+          let s = 0;
+          game.board().forEach((row) => row.forEach((p) => { if (p) s += (p.color === 'w' ? 1 : -1) * VALUE[p.type]; }));
+          return s;
+        }
+        function search(depth, a, b) {
+          if (game.in_checkmate()) return -1000 - depth;
+          if (game.in_draw() || game.in_stalemate()) return 0;
+          if (!depth) return material() * (game.turn() === 'w' ? 1 : -1);
+          for (const m of game.moves()) {
+            game.move(m);
+            const s = -search(depth - 1, -b, -a);
+            game.undo();
+            if (s >= b) return b;
+            if (s > a) a = s;
+          }
+          return a;
+        }
+        function botMove() {
+          const moves = game.moves({ verbose: true }).sort(() => Math.random() - 0.5);
+          if (level === 'easy') {
+            const caps = moves.filter((m) => m.captured);
+            return caps.length && Math.random() < 0.6 ? caps[0] : moves[0];
+          }
+          let best = moves[0], top = -Infinity;
+          for (const m of moves) {
+            game.move(m);
+            const s = -search(1, -Infinity, -top);
+            game.undo();
+            if (s > top) { top = s; best = m; }
+          }
+          return best;
+        }
+        function botTurn() {
+          if (mode !== 'bot' || done || game.turn() === me) return;
+          botTimer = setTimeout(() => { apply(botMove()); }, 350);
+        }
+
+        /* --- Online (Firebase Realtime Database lewat REST) --- */
+        const url = (path) => `${FIREBASE_URL}/rooms/${path}.json`;
+        async function api(path, method = 'GET', body) {
+          const res = await fetch(url(path), { method, body: body ? JSON.stringify(body) : undefined });
+          if (!res.ok) throw new Error(res.status);
+          return res.json();
+        }
+        function notReady() {
+          if (!FIREBASE_URL.includes('GANTI')) return false;
+          showToast('Isi FIREBASE_URL di file HTML dulu.');
+          return true;
+        }
+        async function createRoom() {
+          if (notReady()) return;
+          const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+          code = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+          try {
+            await api(code, 'PUT', { host: myId, fen: new Chess().fen() });
+          } catch (e) { showToast('Gagal membuat room. Cek URL dan rules Firebase.'); return; }
+          me = 'w';
+          listen();
+        }
+        async function joinRoom(raw) {
+          const c = String(raw || '').trim().toUpperCase();
+          if (!/^[A-Z2-9]{6}$/.test(c)) { showToast('Kode harus 6 karakter.'); return; }
+          if (notReady()) return;
+          try {
+            const r = await api(c);
+            if (!r) { showToast('Room tidak ditemukan.'); return; }
+            if (r.host !== myId && r.guest !== myId) {
+              // Klaim kursi lawan secara atomik (ETag) supaya tidak direbut dua orang
+              const seat = await fetch(url(c + '/guest'), { headers: { 'X-Firebase-ETag': 'true' } });
+              const etag = seat.headers.get('ETag');
+              if (await seat.json()) { showToast('Room sudah penuh.'); return; }
+              const put = await fetch(url(c + '/guest'), { method: 'PUT', headers: etag ? { 'if-match': etag } : {}, body: JSON.stringify(myId) });
+              if (!put.ok) { showToast('Room sudah penuh.'); return; }
+            }
+            code = c; me = r.host === myId ? 'w' : 'b';
+            listen();
+          } catch (e) { showToast('Gagal masuk room. Cek koneksi.'); }
+        }
+        function listen() {
+          mode = 'online'; game = new Chess(); sel = null; last = []; done = false; room = null;
+          es = new EventSource(url(code));
+          es.addEventListener('put', sync);
+          es.addEventListener('patch', sync);
+          screen('<p class="text-center text-cream">Menghubungkan...</p>');
+        }
+        async function sync() {
+          const c = code;
+          let r;
+          try { r = await api(c); } catch (e) { return; }
+          if (!alive || c !== code || !r) return;
+          room = r;
+          if (!r.guest) { waiting(); return; }
+          if (r.fen !== game.fen()) { game.load(r.fen); sel = null; SFX.hit(); }
+          last = r.last || [];
+          if (!r.resign && !game.game_over()) done = false;
+          draw(); checkEnd();
+        }
+        function waiting() {
+          const link = `${APP_LINK}?startapp=${code}`;
+          screen(`<p class="text-center text-cream">Kode undangan</p>
+            <p class="text-center text-[32px] font-black text-amber-300 tracking-widest">${code}</p>` +
+            btn('cSend', '📤 Kirim ke Teman', true) + btn('cCopy', '📋 Salin Link') +
+            '<p class="text-center text-[12px] text-softWhite/60">Menunggu lawan...</p>' + btn('cBack', 'Batal'));
+          on('cSend', () => {
+            const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Ayo main catur! Kode: ' + code)}`;
+            if (isInsideTelegram) tg.openTelegramLink(share); else window.open(share, '_blank');
+          });
+          on('cCopy', () => {
+            if (!navigator.clipboard) { showToast(link); return; }
+            navigator.clipboard.writeText(link).then(() => showToast('Link disalin.'), () => showToast(link));
+          });
+          on('cBack', menu);
+        }
+        const push = (data) => api(code, 'PATCH', data).catch(() => showToast('Gagal mengirim. Cek koneksi.'));
+
+        /* --- Papan --- */
+        function statusText() {
+          if (room?.resign) return room.resign === me ? 'Kamu menyerah.' : 'Lawan menyerah. Kamu menang!';
+          if (game.in_checkmate()) return game.turn() === me ? 'Skakmat. Kamu kalah.' : 'Skakmat. Kamu menang!';
+          if (game.game_over()) return 'Seri.';
+          return (game.turn() === me ? 'Giliran kamu' : 'Giliran lawan') + (game.in_check() ? ' (skak!)' : '');
+        }
+        function draw() {
+          const files = 'abcdefgh'.split('');
+          const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
+          if (me === 'b') { files.reverse(); ranks.reverse(); }
+          const targets = sel ? game.moves({ square: sel, verbose: true }).map((m) => m.to) : [];
+          const cells = ranks.map((r) => files.map((f) => {
+            const sq = f + r, p = game.get(sq);
+            let bg = ('abcdefgh'.indexOf(f) + r) % 2 ? '#769656' : '#eeeed2';
+            if (last.includes(sq)) bg = '#f6f669';
+            if (p && p.type === 'k' && p.color === game.turn() && game.in_check()) bg = '#e5484d';
+            if (sel === sq) bg = '#7fc7ff';
+            const piece = p ? `<span style="color:${p.color === 'w' ? '#fff' : '#111'};text-shadow:0 0 2px ${p.color === 'w' ? '#000' : '#fff'}">${PIECE[p.type]}\uFE0E</span>` : '';
+            const dot = targets.includes(sq) ? '<span style="position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(200,35,60,.7)"></span>' : '';
+            return `<button type="button" data-sq="${sq}" aria-label="${sq}" style="position:relative;aspect-ratio:1;background:${bg};font-size:min(9vw,38px);line-height:1;display:flex;align-items:center;justify-content:center">${piece}${dot}</button>`;
+          }).join('')).join('');
+          screen(`<p class="text-center text-[12px] text-softWhite/70">${mode === 'bot' ? 'Lawan: Bot' : 'Room ' + code}</p>
+            <div style="display:grid;grid-template-columns:repeat(8,1fr);border-radius:8px;overflow:hidden">${cells}</div>
+            <p class="text-center text-[14px] font-bold text-cream">${statusText()}</p>
+            <div class="flex gap-2">${mode === 'bot' ? btn('cUndo', '↩ Undo') : ''}${btn('cNew', '🔄 Ulang')}${btn('cQuit', done ? 'Menu' : '🏳 Menyerah')}</div>`);
+          stage.querySelectorAll('[data-sq]').forEach((el) => el.addEventListener('click', () => tap(el.dataset.sq)));
+          if (mode === 'bot') on('cUndo', () => {
+            if (done) return;
+            clearTimeout(botTimer);
+            if (game.turn() === me) { if (game.history().length < 2) return botTurn(); game.undo(); game.undo(); }
+            else game.undo();
+            sel = null; last = []; draw(); botTurn();
+          });
+          on('cNew', () => {
+            if (mode === 'bot') return startBot();
+            if (!done) return showToast('Selesaikan dulu pertandingannya.');
+            push({ fen: new Chess().fen(), last: null, resign: null });
+          });
+          on('cQuit', () => {
+            if (done || mode === 'bot') return menu();
+            push({ resign: me });
+          });
+        }
+        function tap(sq) {
+          if (done || game.turn() !== me) return;
+          const p = game.get(sq);
+          if (p && p.color === me) { sel = sq; draw(); return; }
+          if (!sel) return;
+          const m = game.moves({ square: sel, verbose: true }).find((x) => x.to === sq);
+          if (m) apply(m);
+        }
+        function apply(m) {
+          if (!game.move({ from: m.from, to: m.to, promotion: 'q' })) return;
+          sel = null; last = [m.from, m.to];
+          SFX.hit(); haptic('light');
+          if (mode === 'online') push({ fen: game.fen(), last });
+          draw(); checkEnd();
+          if (mode === 'bot') botTurn();
+        }
+        function checkEnd() {
+          if (done || (!room?.resign && !game.game_over())) return;
+          done = true;
+          const won = room?.resign ? room.resign !== me : game.in_checkmate() && game.turn() !== me;
+          state.gamesPlayed += 1;
+          if (won) { state.chessWins = (state.chessWins || 0) + 1; state.coins += 30; SFX.win(); }
+          else state.coins += 5;
+          saveState(); draw();
+        }
+
+        if (joinCode) { menu(); joinRoom(joinCode); } else menu();
+        return function cleanup() { alive = false; clearTimeout(botTimer); stopOnline(); };
+      }
+
+      /* =====================================================================
+       * 8. EVENT LISTENERS
+       * ===================================================================== */
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.querySelectorAll('[data-launch]').forEach((card) => {
+        card.addEventListener('click', () => launchGame(card.dataset.launch));
+      });
+
+      document.getElementById('playRandomBtn').addEventListener('click', () => {
+        const list = ['dodge', 'ttt', 'memory', 'target'];
+        launchGame(list[Math.floor(Math.random() * list.length)]);
+      });
+
+      document.getElementById('dailyClaimBtn').addEventListener('click', () => {
+        const today = getTodayKey();
+        if (state.daily.lastClaimDate === today) {
+          showToast('Bonus harian sudah diklaim hari ini.');
+          return;
+        }
+        const prevClaim = state.daily.lastClaimDate;
+        state.daily.lastClaimDate = today;
+        const y = new Date();
+        y.setDate(y.getDate() - 1);
+        const yKey = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+        state.daily.streak = prevClaim === yKey ? state.daily.streak + 1 : 1;
+        state.coins += 50;
+        saveState();
+        SFX.coin();
+        haptic('success');
+        syncUI();
+        showToast('Selamat! +50 Koin harian masuk.');
+      });
+
+      function toggleSound() {
+        state.settings.sound = !state.settings.sound;
+        saveState();
+        syncUI();
+        if (state.settings.sound) SFX.click();
+        haptic('light');
+      }
+
+      document.getElementById('headerSoundBtn').addEventListener('click', toggleSound);
+      document.getElementById('overlaySoundBtn').addEventListener('click', toggleSound);
+      document.getElementById('settingSoundToggle').addEventListener('click', toggleSound);
+
+      document.getElementById('settingHapticToggle').addEventListener('click', () => {
+        state.settings.haptic = !state.settings.haptic;
+        saveState();
+        syncUI();
+        SFX.click();
+        haptic('light');
+      });
+
+      document.querySelectorAll('.lb-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentLbFilter = btn.dataset.lbFilter;
+          SFX.click();
+          haptic('light');
+          document.querySelectorAll('.lb-filter-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = `lb-filter-btn px-3 py-1.5 rounded-full text-[11px] whitespace-nowrap transition ${
+              active
+                ? 'font-bold glass-crimson text-cream'
+                : 'font-semibold bg-midnight/80 text-softWhite/70 border border-cream/10'
+            }`;
+          });
+          renderLeaderboard();
+        });
+      });
+
+      document.getElementById('overlayBackBtn').addEventListener('click', closeGameOverlay);
+      document.getElementById('goExitBtn').addEventListener('click', closeGameOverlay);
+      document.getElementById('goReplayBtn').addEventListener('click', () => {
+        if (activeGameId) launchGame(activeGameId);
+      });
+      document.getElementById('goShareBtn').addEventListener('click', () => {
+        shareScoreText(
+          `Aku baru mencetak skor ${lastGameOverInfo.score.toLocaleString('id-ID')} di ${lastGameOverInfo.gameName} pada Raische Games! Berani adu skor?`
+        );
+      });
+      document.getElementById('shareProfileBtn').addEventListener('click', () => {
+        const total = state.bestScores.dodge + state.bestScores.memory + state.bestScores.target;
+        shareScoreText(
+          `Progresku di Raische Games: Total skor ${total.toLocaleString('id-ID')}, ${state.coins.toLocaleString('id-ID')} koin, dan ${state.gamesPlayed} game dimainkan!`
+        );
+      });
+
+      // Custom Reset Modal
+      const resetModal = document.getElementById('resetModal');
+      document.getElementById('openResetModalBtn').addEventListener('click', () => {
+        SFX.click();
+        resetModal.classList.remove('hidden');
+      });
+      document.getElementById('cancelResetBtn').addEventListener('click', () => {
+        SFX.click();
+        resetModal.classList.add('hidden');
+      });
+      document.getElementById('confirmResetBtn').addEventListener('click', () => {
+        state = structuredClone(DEFAULT_STATE);
+        saveState();
+        syncUI();
+        resetModal.classList.add('hidden');
+        SFX.over();
+        haptic('warning');
+        showToast('Semua progres lokal telah direset.');
+      });
+
+      tg?.BackButton?.onClick(closeGameOverlay);
+
+      // Initial render
+      syncUI();
+
+      // Buka langsung dari link undangan
+      const invite = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('startapp');
+      if (invite) launchGame('chess', invite);
+    })();
+  </script>
+</body>
+</html>
