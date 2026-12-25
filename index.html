@@ -1816,6 +1816,36 @@
         const VALUE = { p: 1, n: 3, b: 3.2, r: 5, q: 9, k: 0 };
         const myId = String(tg?.initDataUnsafe?.user?.id || getLocalId());
         let game, mode, me = 'w', level = 'easy', sel = null, last = [];
+        let limit = 10 * 60 * 1000, chosen = limit, moves = [];
+        const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        const myName = tg?.initDataUnsafe?.user?.first_name || 'Pemain';
+        const oppName = () => mode === 'bot' ? 'Bot' : esc((me === 'w' ? room?.guestName : room?.hostName) || 'Lawan');
+        let clock = { w: limit, b: limit }, at = null, flag = null, skew = 0;
+        const now = () => Date.now() + (mode === 'online' ? skew : 0);
+        const left = (c) => Math.max(0, clock[c] - (at && !done && game.turn() === c ? now() - at : 0));
+        const fmt = (ms) => { if (!limit) return '∞'; const t = Math.ceil(ms / 1000); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+        const resetClock = () => { clock = { w: limit, b: limit }; at = null; flag = null; moves = []; };
+        function bar(c) {
+          const other = c === 'w' ? 'b' : 'w';
+          const taken = Object.entries({ q: 1, r: 2, b: 2, n: 2, p: 8 }).map(([type, total]) => {
+            let alive = 0;
+            game.board().forEach((row) => row.forEach((p) => { if (p && p.color === other && p.type === type) alive++; }));
+            return (PIECE[type] + '\uFE0E').repeat(Math.max(0, total - alive));
+          }).join('');
+          return `<div class="flex justify-between items-center glass rounded-xl px-3 py-1.5">
+            <div><p class="text-[12px] font-bold text-cream">${c === me ? 'Kamu' : oppName()} (${c === 'w' ? 'putih' : 'hitam'})</p>
+            <p class="text-[14px] text-softWhite/70" style="min-height:20px">${taken}</p></div>
+            <span data-clock="${c}" class="text-[18px] font-black text-amber-300">${fmt(left(c))}</span></div>`;
+        }
+        const tick = setInterval(() => {
+          if (!game || !at || done || !limit) return;
+          stage.querySelectorAll('[data-clock]').forEach((el) => { el.textContent = fmt(left(el.dataset.clock)); });
+          const c = game.turn();
+          if (left(c) > 0) return;
+          clearTimeout(botTimer);
+          if (mode === 'online') push({ flag: c });
+          else if (mode === 'bot') { flag = c; checkEnd(); }
+        }, 250);
         let code = null, es = null, room = null, botTimer = null, done = false, alive = true;
         hud.textContent = 'Catur';
 
@@ -1836,9 +1866,12 @@
 
         function menu() {
           stopOnline(); clearTimeout(botTimer); mode = null;
-          screen(btn('cBot', '🤖 Lawan Bot', true) + btn('cInv', '👥 Ajak Teman') +
+          screen(`<label class="text-center text-[12px] text-softWhite/70">Lama timer
+            <select id="cTime" class="w-full mt-1 py-3 rounded-2xl bg-midnight border border-cream/20 text-center text-cream">
+            ${[3, 5, 10, 0].map((m) => `<option value="${m}" ${m * 60000 === chosen ? 'selected' : ''}>${m ? m + ' menit' : 'Tanpa timer'}</option>`).join('')}</select></label>` + btn('cBot', '🤖 Lawan Bot', true) + btn('cInv', '👥 Ajak Teman') +
             `<input id="cCode" maxlength="6" placeholder="Kode undangan" class="w-full py-3 rounded-2xl bg-midnight border border-cream/20 text-center text-cream uppercase">` +
             btn('cJoin', '🔑 Masuk dengan Kode'));
+          stage.querySelector('#cTime').addEventListener('change', (e) => { chosen = e.target.value * 60000; });
           on('cBot', botSetup);
           on('cInv', createRoom);
           on('cJoin', () => joinRoom(stage.querySelector('#cCode').value));
@@ -1847,15 +1880,16 @@
         function botSetup() {
           screen('<p class="text-center text-cream font-bold">Pilih tingkat dan warna</p>' +
             btn('eW', 'Mudah, main putih', true) + btn('eB', 'Mudah, main hitam') +
-            btn('mW', 'Sedang, main putih', true) + btn('mB', 'Sedang, main hitam') + btn('cBack', 'Kembali'));
-          [['eW', 'easy', 'w'], ['eB', 'easy', 'b'], ['mW', 'mid', 'w'], ['mB', 'mid', 'b']].forEach(([id, l, c]) =>
+            btn('mW', 'Sedang, main putih', true) + btn('mB', 'Sedang, main hitam') +
+            btn('hW', 'Sulit, main putih', true) + btn('hB', 'Sulit, main hitam') + btn('cBack', 'Kembali'));
+          [['eW', 'easy', 'w'], ['eB', 'easy', 'b'], ['mW', 'mid', 'w'], ['mB', 'mid', 'b'], ['hW', 'hard', 'w'], ['hB', 'hard', 'b']].forEach(([id, l, c]) =>
             on(id, () => { level = l; me = c; startBot(); }));
           on('cBack', menu);
         }
 
         function startBot() {
           clearTimeout(botTimer);
-          mode = 'bot'; game = new Chess(); sel = null; last = []; done = false;
+          mode = 'bot'; limit = chosen; game = new Chess(); sel = null; last = []; done = false; resetClock();
           draw(); botTurn();
         }
 
@@ -1865,11 +1899,20 @@
           game.board().forEach((row) => row.forEach((p) => { if (p) s += (p.color === 'w' ? 1 : -1) * VALUE[p.type]; }));
           return s;
         }
+        function score() {
+          let v = material();
+          ['c3', 'd3', 'e3', 'f3', 'c4', 'd4', 'e4', 'f4', 'c5', 'd5', 'e5', 'f5', 'c6', 'd6', 'e6', 'f6'].forEach((sq) => {
+            const p = game.get(sq);
+            if (p && p.type !== 'k') v += p.color === 'w' ? 0.1 : -0.1;
+          });
+          return v * (game.turn() === 'w' ? 1 : -1);
+        }
+        const ordered = () => game.moves().sort((x, y) => y.includes('x') - x.includes('x'));
         function search(depth, a, b) {
-          if (game.in_checkmate()) return -1000 - depth;
-          if (game.in_draw() || game.in_stalemate()) return 0;
-          if (!depth) return material() * (game.turn() === 'w' ? 1 : -1);
-          for (const m of game.moves()) {
+          if (!depth) return score();
+          const list = ordered();
+          if (!list.length) return game.in_check() ? -1000 - depth : 0;
+          for (const m of list) {
             game.move(m);
             const s = -search(depth - 1, -b, -a);
             game.undo();
@@ -1879,15 +1922,17 @@
           return a;
         }
         function botMove() {
-          const moves = game.moves({ verbose: true }).sort(() => Math.random() - 0.5);
+          const list = game.moves({ verbose: true }).sort(() => Math.random() - 0.5);
           if (level === 'easy') {
-            const caps = moves.filter((m) => m.captured);
-            return caps.length && Math.random() < 0.6 ? caps[0] : moves[0];
+            const caps = list.filter((m) => m.captured);
+            return caps.length && Math.random() < 0.6 ? caps[0] : list[0];
           }
-          let best = moves[0], top = -Infinity;
-          for (const m of moves) {
-            game.move(m);
-            const s = -search(1, -Infinity, -top);
+          list.sort((x, y) => !!y.captured - !!x.captured);
+          let best = list[0], top = -Infinity;
+          for (const m of list) {
+            if (m.san.includes('#')) return m;
+            game.move(m.san);
+            const s = -search(level === 'hard' ? 2 : 1, -Infinity, -top);
             game.undo();
             if (s > top) { top = s; best = m; }
           }
@@ -1915,7 +1960,8 @@
           const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
           code = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
           try {
-            await api(code, 'PUT', { host: myId, fen: new Chess().fen() });
+            await api(code, 'PUT', { host: myId, hostName: myName, limit: chosen, fen: new Chess().fen() });
+            limit = chosen;
           } catch (e) { showToast('Gagal membuat room. Cek URL dan rules Firebase.'); return; }
           me = 'w';
           listen();
@@ -1936,11 +1982,14 @@
               if (!put.ok) { showToast('Room sudah penuh.'); return; }
             }
             code = c; me = r.host === myId ? 'w' : 'b';
+            if (me === 'b') await api(c, 'PATCH', { guestName: myName });
             listen();
           } catch (e) { showToast('Gagal masuk room. Cek koneksi.'); }
         }
         function listen() {
-          mode = 'online'; game = new Chess(); sel = null; last = []; done = false; room = null;
+          mode = 'online'; game = new Chess(); sel = null; last = []; done = false; room = null; resetClock();
+          // Samakan jam HP dengan jam server Firebase
+          api(code + '/ping', 'PUT', { '.sv': 'timestamp' }).then((t) => { skew = t - Date.now(); }).catch(() => {});
           es = new EventSource(url(code));
           es.addEventListener('put', sync);
           es.addEventListener('patch', sync);
@@ -1955,7 +2004,9 @@
           if (!r.guest) { waiting(); return; }
           if (r.fen !== game.fen()) { game.load(r.fen); sel = null; SFX.hit(); }
           last = r.last || [];
-          if (!r.resign && !game.game_over()) done = false;
+          limit = r.limit ?? 600000; moves = r.moves || [];
+          clock = { w: r.tw ?? limit, b: r.tb ?? limit }; at = r.at || null; flag = r.flag || null;
+          if (!r.resign && !r.flag && !game.game_over()) done = false;
           draw(); checkEnd();
         }
         function waiting() {
@@ -1978,6 +2029,7 @@
 
         /* --- Papan --- */
         function statusText() {
+          if (flag) return flag === me ? 'Waktu habis. Kamu kalah.' : 'Waktu lawan habis. Kamu menang!';
           if (room?.resign) return room.resign === me ? 'Kamu menyerah.' : 'Lawan menyerah. Kamu menang!';
           if (game.in_checkmate()) return game.turn() === me ? 'Skakmat. Kamu kalah.' : 'Skakmat. Kamu menang!';
           if (game.game_over()) return 'Seri.';
@@ -1999,21 +2051,27 @@
             return `<button type="button" data-sq="${sq}" aria-label="${sq}" style="position:relative;aspect-ratio:1;background:${bg};font-size:min(9vw,38px);line-height:1;display:flex;align-items:center;justify-content:center">${piece}${dot}</button>`;
           }).join('')).join('');
           screen(`<p class="text-center text-[12px] text-softWhite/70">${mode === 'bot' ? 'Lawan: Bot' : 'Room ' + code}</p>
+            ${bar(me === 'w' ? 'b' : 'w')}
             <div style="display:grid;grid-template-columns:repeat(8,1fr);border-radius:8px;overflow:hidden">${cells}</div>
+            ${bar(me)}
+            <div class="glass rounded-xl px-3 py-2 text-[12px] text-softWhite/80" style="max-height:72px;overflow-y:auto" id="cLog">${moves.length
+              ? moves.map((m, i) => (i % 2 ? '' : `<b class="text-cream">${i / 2 + 1}.</b> `) + esc(m)).join(' ')
+              : 'Belum ada langkah'}</div>
             <p class="text-center text-[14px] font-bold text-cream">${statusText()}</p>
             <div class="flex gap-2">${mode === 'bot' ? btn('cUndo', '↩ Undo') : ''}${btn('cNew', '🔄 Ulang')}${btn('cQuit', done ? 'Menu' : '🏳 Menyerah')}</div>`);
+          const log = stage.querySelector('#cLog'); log.scrollTop = log.scrollHeight;
           stage.querySelectorAll('[data-sq]').forEach((el) => el.addEventListener('click', () => tap(el.dataset.sq)));
           if (mode === 'bot') on('cUndo', () => {
             if (done) return;
             clearTimeout(botTimer);
             if (game.turn() === me) { if (game.history().length < 2) return botTurn(); game.undo(); game.undo(); }
             else game.undo();
-            sel = null; last = []; draw(); botTurn();
+            sel = null; last = []; moves = game.history(); at = game.history().length ? now() : null; draw(); botTurn();
           });
           on('cNew', () => {
             if (mode === 'bot') return startBot();
             if (!done) return showToast('Selesaikan dulu pertandingannya.');
-            push({ fen: new Chess().fen(), last: null, resign: null });
+            push({ fen: new Chess().fen(), last: null, resign: null, flag: null, tw: null, tb: null, at: null, moves: null });
           });
           on('cQuit', () => {
             if (done || mode === 'bot') return menu();
@@ -2026,20 +2084,37 @@
           if (p && p.color === me) { sel = sq; draw(); return; }
           if (!sel) return;
           const m = game.moves({ square: sel, verbose: true }).find((x) => x.to === sq);
-          if (m) apply(m);
+          if (!m) return;
+          if (!m.flags.includes('p')) return apply(m);
+          const box = document.createElement('div');
+          box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;gap:10px';
+          [['q', 'Menteri'], ['r', 'Benteng'], ['b', 'Gajah'], ['n', 'Kuda']].forEach(([type, label]) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'glass-crimson rounded-2xl p-3 text-cream text-[11px] font-bold';
+            b.innerHTML = `<span style="display:block;font-size:34px">${PIECE[type]}\uFE0E</span>${label}`;
+            b.addEventListener('click', () => { box.remove(); apply(m, type); });
+            box.appendChild(b);
+          });
+          stage.appendChild(box);
         }
-        function apply(m) {
-          if (!game.move({ from: m.from, to: m.to, promotion: 'q' })) return;
+        function apply(m, promo = 'q') {
+          const mover = game.turn(), remain = left(mover);
+          if (done || (limit && remain <= 0)) return;
+          const made = game.move({ from: m.from, to: m.to, promotion: promo });
+          if (!made) return;
+          moves.push(made.san);
           sel = null; last = [m.from, m.to];
           SFX.hit(); haptic('light');
-          if (mode === 'online') push({ fen: game.fen(), last });
+          clock[mover] = remain; at = now();
+          if (mode === 'online') push({ fen: game.fen(), last, moves, tw: clock.w, tb: clock.b, at: { '.sv': 'timestamp' } });
           draw(); checkEnd();
           if (mode === 'bot') botTurn();
         }
         function checkEnd() {
-          if (done || (!room?.resign && !game.game_over())) return;
+          if (done || (!flag && !room?.resign && !game.game_over())) return;
           done = true;
-          const won = room?.resign ? room.resign !== me : game.in_checkmate() && game.turn() !== me;
+          const won = flag ? flag !== me : room?.resign ? room.resign !== me : game.in_checkmate() && game.turn() !== me;
           state.gamesPlayed += 1;
           if (won) { state.chessWins = (state.chessWins || 0) + 1; state.coins += 30; SFX.win(); }
           else state.coins += 5;
@@ -2047,7 +2122,7 @@
         }
 
         if (joinCode) { menu(); joinRoom(joinCode); } else menu();
-        return function cleanup() { alive = false; clearTimeout(botTimer); stopOnline(); };
+        return function cleanup() { alive = false; clearInterval(tick); clearTimeout(botTimer); stopOnline(); };
       }
 
       /* =====================================================================
