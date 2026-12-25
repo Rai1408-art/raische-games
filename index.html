@@ -319,7 +319,7 @@
         <!-- Section Header -->
         <div class="flex items-center justify-between px-1 pt-1">
           <h2 class="text-[14px] font-extrabold tracking-tight text-cream">Koleksi Arcade</h2>
-          <span class="text-[11px] font-medium text-softWhite/55">5 Mini-Game Siap Main</span>
+          <span class="text-[11px] font-medium text-softWhite/55">6 Mini-Game Siap Main</span>
         </div>
 
         <!-- 4 Mini-Games Grid -->
@@ -418,6 +418,14 @@
               <h3 class="text-[15px] font-bold text-softWhite">Raische Chess</h3>
               <p class="text-[11.5px] text-softWhite/65 mt-0.5 leading-snug">Lawan bot atau undang teman main online.</p>
               <span class="text-[11px] font-bold text-crimsonLight">Main →</span>
+            </div>
+          </button>
+          <button type="button" data-launch="poly" class="game-card rounded-[22px] p-4 text-left flex items-center gap-3.5 active:scale-[0.985] transition" style="background:linear-gradient(135deg,#1d63d8,#c81e3a)">
+            <div class="w-14 h-14 rounded-2xl bg-midnight/40 flex items-center justify-center shrink-0 text-[30px]">🎲</div>
+            <div class="flex-1 min-w-0">
+              <h3 class="text-[15px] font-bold text-softWhite">RaischePoly</h3>
+              <p class="text-[11.5px] text-softWhite/80 mt-0.5 leading-snug">Jual-beli kota, 2–4 pemain.</p>
+              <span class="text-[11px] font-bold text-cream">Main →</span>
             </div>
           </button>
         </div>
@@ -1113,6 +1121,9 @@
         } else if (gameId === 'memory') {
           document.getElementById('overlayTitle').textContent = 'Memory Match';
           activeCleanup = startMemoryGame(stage);
+        } else if (gameId === 'poly') {
+          document.getElementById('overlayTitle').textContent = 'RaischePoly';
+          activeCleanup = startPolyGame(stage, joinCode);
         } else if (gameId === 'chess') {
           document.getElementById('overlayTitle').textContent = 'Raische Chess';
           activeCleanup = startChessGame(stage, joinCode);
@@ -2125,6 +2136,243 @@
         return function cleanup() { alive = false; clearInterval(tick); clearTimeout(botTimer); stopOnline(); };
       }
 
+      /* ===== GAME 6: RAISCHEPOLY ===== */
+      function startPolyGame(stage, joinCode) {
+        const N = ['MULAI','Medan','Kejutan','Padang','Pajak','Penjara','Palembang','Bogor','Kejutan','Bandung','Parkir','Semarang','Jogja','Kejutan','Solo','Ditahan','Malang','Surabaya','Pajak','Bali'];
+        const PRICE = { 1: 100, 3: 120, 6: 160, 7: 180, 9: 200, 11: 220, 12: 240, 14: 260, 16: 300, 17: 320, 19: 400 };
+        const GROUPS = [[1, 3], [6, 7, 9], [11, 12, 14], [16, 17, 19]], GC = ['#c81e3a', '#1d63d8', '#12784a', '#f5b301'];
+        const PC = ['#c81e3a', '#1d63d8', '#12784a', '#f5b301'];
+        const XY = [[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,5],[1,4],[1,3],[1,2],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[6,2],[6,3],[6,4],[6,5]];
+        const myId = String(tg?.initDataUnsafe?.user?.id || localStorage.getItem('raische_pid') || 'g' + Math.random().toString(36).slice(2, 10));
+        try { localStorage.setItem('raische_pid', myId); } catch (e) {}
+        const myName = tg?.initDataUnsafe?.user?.first_name || 'Kamu';
+        const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        let S = null, mode = 'local', code = null, me = 0, seats = [], es = null, shown = [], info = null, alive = true;
+        let since = Date.now(), seen = -1, lastAct = '', lastEmo = 0, busy = false;
+        document.getElementById('overlayHudStat').textContent = 'Poly';
+
+        const btn = (a, text, bg = '#ffd23f', fg = '#1a1200') => `<button type="button" data-a="${a}" style="flex:1;min-height:48px;border-radius:16px;background:${bg};color:${fg};font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.4)">${text}</button>`;
+        const wrap = (html) => { stage.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;width:100%;color:#fff">${html}</div>`; };
+        const url = (p) => `${FIREBASE_URL}/rooms/${code}${p}.json`;
+        const put = (p, v) => fetch(url(p), { method: 'PUT', body: JSON.stringify(v) }).catch(() => showToast('Koneksi bermasalah.'));
+
+        function menu() {
+          if (es) es.close(); es = null; S = null; code = null; mode = 'local';
+          wrap(`<h2 style="text-align:center;font-size:30px;font-weight:900;color:#ffd23f;text-shadow:0 3px 0 #c81e3a">RaischePoly</h2>
+            ${[1, 2, 3].map((i) => `<select id="k${i}" style="padding:12px;border-radius:14px;background:${PC[i]};color:${i === 3 ? '#1a1200' : '#fff'}">
+              <option value="bot">Bot ${i}</option><option value="man">Teman di HP ini ${i}</option><option value="" ${i > 1 ? 'selected' : ''}>Kosong</option></select>`).join('')}
+            <div style="display:flex">${btn('local', 'Main di HP ini')}</div>
+            <div style="display:flex">${btn('host', 'Buat Room Online (2–4)', '#1d63d8', '#fff')}</div>
+            <input id="pCode" maxlength="7" placeholder="Kode room" style="padding:12px;border-radius:14px;background:#0e1628;text-align:center;text-transform:uppercase">
+            <div style="display:flex">${btn('join', 'Gabung', '#12784a', '#fff')}</div>`);
+        }
+        function newState(list) {
+          return { p: list.map((x) => ({ ...x, money: 1500, pos: 0, skip: false, out: false })), own: {}, h: {}, turn: 0, phase: 'roll', dice: [], msg: 'Ayo mulai!', round: 1, over: false, seq: 0 };
+        }
+        function begin(list) { S = newState(list); shown = S.p.map(() => 0); publish(); }
+
+        /* --- Aturan --- */
+        const full = (i) => GROUPS.some((g) => g.includes(i) && g.every((c) => S.own[c] === S.own[i]));
+        const rent = (i) => Math.round(PRICE[i] * 0.2 * (full(i) ? 2 : 1) * (1 + 2 * (S.h[i] || 0)));
+        const wealth = (k) => S.p[k].money + Object.keys(S.own).filter((i) => S.own[i] === k).reduce((s, i) => s + PRICE[i] + (S.h[i] || 0) * 100, 0);
+        function next() {
+          const alivePlayers = S.p.filter((p) => !p.out).length;
+          if (alivePlayers < 2) { S.over = true; return; }
+          for (;;) {
+            S.turn = (S.turn + 1) % S.p.length;
+            if (S.turn === 0 && ++S.round > 20) { S.round = 20; S.over = true; return; }
+            const p = S.p[S.turn];
+            if (p.out) continue;
+            if (p.skip) { p.skip = false; continue; }
+            break;
+          }
+          S.phase = 'roll';
+        }
+        function bankrupt(k) {
+          if (S.p[k].money >= 0) return;
+          S.p[k].out = true; S.msg += ` ${S.p[k].name} bangkrut!`;
+          Object.keys(S.own).forEach((i) => { if (S.own[i] === k) { delete S.own[i]; delete S.h[i]; } });
+        }
+        function act(a) {
+          const k = S.turn, p = S.p[k];
+          if (S.over) return;
+          if (a.startsWith('build:')) {
+            const i = +a.slice(6);
+            if (S.own[i] !== k || !full(i) || (S.h[i] || 0) >= 3 || p.money < 100) return;
+            p.money -= 100; S.h[i] = (S.h[i] || 0) + 1; S.msg = `${p.name} membangun di ${N[i]}`;
+          } else if (a === 'roll' && S.phase === 'roll') {
+            S.dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+            const to = p.pos + S.dice[0] + S.dice[1];
+            if (to >= 20) p.money += 200;
+            p.pos = to % 20;
+            const i = p.pos, o = S.own[i];
+            S.msg = `${p.name} ke ${N[i]}`;
+            if (PRICE[i] && o === undefined && p.money >= PRICE[i]) S.phase = 'buy';
+            else {
+              if (o !== undefined && o !== k) { const r = rent(i); p.money -= r; S.p[o].money += r; S.msg += `, bayar sewa ${r}`; }
+              if (N[i] === 'Pajak') { p.money -= 100; S.msg += ', pajak 100'; }
+              if (N[i] === 'Kejutan') { const v = [150, 100, 50, -50, -100][Math.floor(Math.random() * 5)]; p.money += v; S.msg += v > 0 ? `, dapat ${v}` : `, keluar ${-v}`; }
+              if (N[i] === 'Ditahan') { p.pos = 5; p.skip = true; S.msg += ', masuk penjara'; }
+              bankrupt(k); next();
+            }
+          } else if ((a === 'buy' || a === 'pass') && S.phase === 'buy') {
+            if (a === 'buy') { p.money -= PRICE[p.pos]; S.own[p.pos] = k; S.msg = `${p.name} membeli ${N[p.pos]}`; }
+            next();
+          } else return;
+          publish();
+        }
+        function publish() {
+          S.seq++;
+          if (mode === 'online') put('/state', JSON.stringify(S));
+          render();
+        }
+        function send(a) {
+          if (!S || S.over) return;
+          if (mode === 'local') { if (!S.p[S.turn].bot) act(a); return; }
+          if (S.turn !== me) return;
+          if (me === 0) act(a); else put('/act', JSON.stringify({ seat: me, a, seq: S.seq }));
+        }
+
+        /* --- Online: host (kursi 0) jadi wasit --- */
+        async function host() {
+          if (FIREBASE_URL.includes('GANTI')) return showToast('FIREBASE_URL belum diisi.');
+          code = 'P' + Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X');
+          const res = await put('/seats/0', { id: myId, name: myName });
+          if (!res?.ok) return showToast('Gagal membuat room.');
+          me = 0; listen();
+        }
+        async function join(raw) {
+          const c = String(raw || '').trim().toUpperCase();
+          if (!/^P[A-Z0-9]{6}$/.test(c)) return showToast('Kode diawali P, 7 karakter.');
+          code = c;
+          try {
+            const r = await (await fetch(url(''))).json();
+            if (!r?.seats) return showToast('Room tidak ditemukan.');
+            let n = [0, 1, 2, 3].find((i) => r.seats[i]?.id === myId);
+            if (n === undefined) {
+              if (r.state) return showToast('Game sudah dimulai.');
+              for (let i = 1; i < 4 && n === undefined; i++) {
+                const g = await fetch(url('/seats/' + i), { headers: { 'X-Firebase-ETag': 'true' } });
+                if (await g.json()) continue;
+                const tag = g.headers.get('ETag');
+                const w = await fetch(url('/seats/' + i), { method: 'PUT', headers: tag ? { 'if-match': tag } : {}, body: JSON.stringify({ id: myId, name: myName }) });
+                if (w.ok) n = i;
+              }
+            }
+            if (n === undefined) return showToast('Room penuh.');
+            me = n; listen();
+          } catch (e) { showToast('Gagal gabung. Cek koneksi.'); }
+        }
+        function listen() {
+          mode = 'online'; lastAct = ''; seen = -1;
+          es = new EventSource(url(''));
+          es.addEventListener('put', sync); es.addEventListener('patch', sync);
+          wrap('<p style="text-align:center">Menghubungkan...</p>');
+        }
+        async function sync() {
+          let r;
+          try { r = await (await fetch(url(''))).json(); } catch (e) { return; }
+          if (!alive || !es || !r) return;
+          seats = [0, 1, 2, 3].map((i) => r.seats?.[i]);
+          if (r.emo && r.emo.t !== lastEmo) { if (lastEmo) showToast(`${esc(seats[r.emo.by]?.name || '')} ${esc(r.emo.e)}`); lastEmo = r.emo.t; }
+          if (!r.state) return lobby();
+          const s = JSON.parse(r.state);
+          if (!S || s.seq > S.seq || (me !== 0 && s.seq !== S.seq)) { if (!S) shown = s.p.map((p) => p.pos); S = s; render(); }
+          if (me === 0 && r.act && r.act !== lastAct) {
+            lastAct = r.act;
+            const x = JSON.parse(r.act);
+            if (x.seat === S.turn && x.seq === S.seq) act(x.a);
+          }
+        }
+        function lobby() {
+          wrap(`<div style="text-align:center;border:3px dashed #ffd23f;border-radius:18px;padding:10px">Kode room<div style="font-size:32px;font-weight:900;letter-spacing:4px">${code}</div></div>
+            ${seats.map((s, i) => `<div style="padding:14px;border-radius:16px;background:${PC[i]};color:${i === 3 ? '#1a1200' : '#fff'};font-weight:800">${s ? esc(s.name) : 'Menunggu...'}</div>`).join('')}
+            <div style="display:flex">${btn('share', 'Undang Teman', '#1d63d8', '#fff')}</div>
+            ${me === 0 ? `<div style="display:flex;gap:8px">${btn('start', 'Mulai')}${btn('bots', 'Mulai + isi bot', '#12784a', '#fff')}</div>` : '<p style="text-align:center">Menunggu host memulai...</p>'}`);
+        }
+
+        /* --- Tampilan --- */
+        function render() {
+          if (!S) return;
+          if (S.seq !== seen) { seen = S.seq; since = Date.now(); SFX.hit(); if (S.over) { SFX.win(); state.gamesPlayed += 1; saveState(); } }
+          if (S.over) {
+            const rank = S.p.map((p, k) => ({ p, k, w: p.out ? -1 : wealth(k) })).sort((a, b) => b.w - a.w);
+            return wrap(`<h2 style="text-align:center;font-size:28px;font-weight:900;color:#ffd23f">🏆 ${esc(rank[0].p.name)} menang!</h2>
+              ${rank.map((r, n) => `<div style="padding:12px;border-radius:14px;background:${PC[r.k]};color:${r.k === 3 ? '#1a1200' : '#fff'}">${n + 1}. ${esc(r.p.name)}: ${r.p.out ? 'bangkrut' : r.w}</div>`).join('')}
+              <div style="display:flex;gap:8px">${mode === 'local' || me === 0 ? btn('again', 'Main lagi') : ''}${btn('menu', 'Menu', '#1d63d8', '#fff')}</div>`);
+          }
+          const mine = mode === 'local' ? !S.p[S.turn].bot : S.turn === me;
+          const cells = N.map((n, i) => {
+            const g = GROUPS.findIndex((x) => x.includes(i)), o = S.own[i];
+            const pawns = S.p.map((p, k) => !p.out && shown[k] === i ? `<i style="width:11px;height:11px;border-radius:50%;background:${PC[k]};border:2px solid #111"></i>` : '').join('');
+            return `<button type="button" data-a="info:${i}" style="grid-column:${XY[i][0]};grid-row:${XY[i][1]};min-width:0;overflow:hidden;border-radius:7px;background:#fff8e7;color:#1a1200;font-size:8.5px;font-weight:800;display:flex;flex-direction:column;align-items:center;border:2px solid ${o === undefined ? '#fff8e7' : PC[o]}">
+              <span style="width:100%;height:11px;background:${g < 0 ? '#d9cfb8' : GC[g]}"></span><span style="margin-top:3px">${n}</span><span>${'🏠'.repeat(S.h[i] || 0)}</span><span style="display:flex">${pawns}</span></button>`;
+          }).join('');
+          let card = '';
+          if (info !== null) {
+            const i = info, o = S.own[i];
+            card = `<div style="padding:10px;border-radius:14px;background:#17307a;font-size:13px;text-align:center"><b>${N[i]}</b><br>${PRICE[i] ? `Harga ${PRICE[i]} · Sewa ${rent(i)} · ${o === undefined ? 'Belum dimiliki' : 'Milik ' + esc(S.p[o].name)}` : 'Petak khusus'}
+              ${mine && o === S.turn && full(i) && (S.h[i] || 0) < 3 ? `<div style="display:flex;margin-top:6px">${btn('build:' + i, 'Bangun rumah (100)', '#12784a', '#fff')}</div>` : ''}</div>`;
+          }
+          wrap(`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${S.p.map((p, k) => `<div style="padding:6px 10px;border-radius:12px;background:${PC[k]};color:${k === 3 ? '#1a1200' : '#fff'};border:3px solid ${k === S.turn ? '#fff' : PC[k]};opacity:${p.out ? .4 : 1};font-size:12px">${esc(p.name)}<b style="display:block;font-size:16px">${p.money}</b></div>`).join('')}</div>
+            <div style="display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(6,54px);gap:3px;padding:5px;border-radius:16px;background:#17307a">${cells}
+              <div style="grid-column:2/6;grid-row:2/6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px">
+                <b style="color:#ffd23f">Giliran ${esc(S.p[S.turn].name)}</b><div style="font-size:40px">${S.dice.map((d) => '⚀⚁⚂⚃⚄⚅'[d - 1]).join(' ') || '🎲'}</div>
+                <span style="font-size:12px">${esc(S.msg)}</span><span style="font-size:11px">Putaran ${S.round}/20 · <span id="pSec"></span></span></div></div>
+            ${card}
+            <div style="display:flex;gap:8px">${!mine ? '' : S.phase === 'roll' ? btn('roll', '🎲 Lempar Dadu') : btn('buy', `Beli (${PRICE[S.p[S.turn].pos]})`, '#12784a', '#fff') + btn('pass', 'Lewati')}</div>
+            <div style="display:flex;justify-content:space-around;font-size:22px">${mode === 'online' ? ['😂', '😡', '👏', '🔥'].map((e) => `<button type="button" data-a="emo:${e}">${e}</button>`).join('') : ''}<button type="button" data-a="menu" style="font-size:13px">Keluar</button></div>`);
+        }
+        function click(ev) {
+          const a = ev.target.closest('[data-a]')?.dataset.a;
+          if (!a) return;
+          SFX.click();
+          if (a === 'local') {
+            const list = [{ name: myName, bot: false }];
+            [1, 2, 3].forEach((i) => { const v = stage.querySelector('#k' + i).value; if (v) list.push({ name: (v === 'bot' ? 'Bot ' : 'Teman ') + i, bot: v === 'bot' }); });
+            if (list.length < 2) return showToast('Minimal 2 pemain.');
+            begin(list);
+          } else if (a === 'host') host();
+          else if (a === 'join') join(stage.querySelector('#pCode').value);
+          else if (a === 'share') {
+            const link = `${APP_LINK}?startapp=${code}`, share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Main RaischePoly yuk! Kode: ' + code)}`;
+            if (isInsideTelegram) tg.openTelegramLink(share); else window.open(share, '_blank');
+          } else if (a === 'start' || a === 'bots') {
+            const list = [];
+            seats.forEach((s, i) => { if (s) list.push({ name: s.name, bot: false, seat: i }); });
+            if (a === 'bots') while (list.length < 4) list.push({ name: 'Bot ' + list.length, bot: true });
+            if (list.length < 2) return showToast('Minimal 2 pemain.');
+            // Urutan pemain mengikuti nomor kursi
+            if (list.some((x, k) => x.seat !== undefined && x.seat !== k)) return showToast('Ada kursi kosong di tengah. Pakai "Mulai + isi bot" atau buat room baru.');
+            begin(list);
+          } else if (a === 'again') begin(S.p.map((p) => ({ name: p.name, bot: p.bot })));
+          else if (a === 'menu') menu();
+          else if (a.startsWith('info:')) { info = info === +a.slice(5) ? null : +a.slice(5); render(); }
+          else if (a.startsWith('emo:')) put('/emo', { e: a.slice(4), by: me, t: Date.now() });
+          else send(a);
+        }
+        // Animasi pion, bot, dan batas waktu 30 detik
+        const anim = setInterval(() => {
+          if (!S || S.over) return;
+          let moved = false;
+          S.p.forEach((p, k) => { if (shown[k] !== p.pos) { shown[k] = (shown[k] + 1) % 20; moved = true; } });
+          if (moved) return render();
+          const el = stage.querySelector('#pSec'), passed = Date.now() - since;
+          if (el) el.textContent = Math.max(0, Math.ceil((30000 - passed) / 1000)) + ' dtk';
+          if (mode === 'online' && me !== 0) return;
+          const p = S.p[S.turn], auto = p.bot && passed > 1500;
+          if (!auto && passed < 30000) return;
+          if (S.phase === 'roll') {
+            const i = GROUPS.flat().find((c) => S.own[c] === S.turn && full(c) && (S.h[c] || 0) < 3);
+            if (p.bot && i !== undefined && p.money > 600) act('build:' + i); else act('roll');
+          } else act(p.money >= PRICE[p.pos] + 150 ? 'buy' : 'pass');
+        }, 180);
+        stage.addEventListener('click', click);
+        menu();
+        if (joinCode) join(joinCode);
+        return function cleanup() { alive = false; clearInterval(anim); if (es) es.close(); es = null; stage.removeEventListener('click', click); };
+      }
+
       /* =====================================================================
        * 8. EVENT LISTENERS
        * ===================================================================== */
@@ -2242,7 +2490,7 @@
 
       // Buka langsung dari link undangan
       const invite = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('startapp');
-      if (invite) launchGame('chess', invite);
+      if (invite) launchGame(/^P[A-Z0-9]{6}$/i.test(invite) ? 'poly' : 'chess', invite);
     })();
   </script>
 </body>
