@@ -69,6 +69,33 @@
     #gameOverlay > div { height: calc(100dvh - var(--tg-safe-area-inset-top, 0px) - var(--tg-content-safe-area-inset-top, 0px)); }
     #gameStage { overflow-y: auto; }
 
+    /* ===== Tema tampilan per game ===== */
+    #gameStage[data-game="dodge"]{background:radial-gradient(circle at 50% 0,#1b1250,#05040f 70%)}
+    #gameStage[data-game="ttt"]{background:radial-gradient(circle at 50% 40%,#1a1030,#05060c 75%)}
+    #gameStage[data-game="memory"]{background:linear-gradient(160deg,#2b1257,#0c1a3a)}
+    #gameStage[data-game="target"]{background:linear-gradient(160deg,#3a0d16,#0a0a10)}
+    #gameStage[data-game="chess"]{background:linear-gradient(160deg,#3b2415,#140c07)}
+    #gameStage[data-game="poly"]{background:linear-gradient(160deg,#173a8f,#0e1f4d)}
+    #gameStage[data-game] button[type="button"]:active{transform:translateY(3px)}
+    [data-game="ttt"] [data-cell]{border:2px solid #7c5cff;box-shadow:0 0 12px #7c5cff66,inset 0 0 12px #7c5cff33}
+    [data-game="ttt"] [data-cell].text-cream{color:#ff4d6d!important;text-shadow:0 0 8px #ff4d6d,0 0 22px #ff4d6d}
+    [data-game="ttt"] [data-cell].text-crimsonLight{color:#4cc9ff!important;text-shadow:0 0 8px #4cc9ff,0 0 22px #4cc9ff}
+    [data-game="memory"] .memory-front{background:repeating-linear-gradient(45deg,#6d28d9 0 8px,#4c1d95 8px 16px)!important;border:3px solid #fbbf24!important}
+    [data-game="memory"] .memory-back{background:linear-gradient(145deg,#fff,#ddd6fe)!important;border:3px solid #fbbf24!important}
+    [data-game="memory"] .matched{filter:drop-shadow(0 0 10px #fbbf24);animation:fxPop .45s}
+    [data-game="target"] #trArena{background:repeating-radial-gradient(circle,#ffffff0d 0 2px,transparent 2px 38px)}
+    .target-node{box-shadow:0 0 0 6px #fff,0 0 0 11px #c8233c,0 0 22px #ff4d6d!important;margin:0;animation:fxPop .25s}
+    .fx-pop{animation:fxPop .3s}
+    .fx-float{position:absolute;pointer-events:none;font-weight:900;font-size:20px;color:#ffd23f;text-shadow:0 2px 0 #000;animation:fxFloat .7s forwards}
+    .fx-roll{animation:fxRoll .6s}
+    .fx-confetti{position:fixed;top:-12px;width:9px;height:14px;z-index:70;pointer-events:none;animation:fxFall 2.6s linear forwards}
+    .fx-flash{animation:fxFlash .5s}
+    @keyframes fxPop{0%{transform:scale(.4)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+    @keyframes fxFloat{to{transform:translateY(-55px);opacity:0}}
+    @keyframes fxRoll{0%{transform:rotate(0) scale(.6)}60%{transform:rotate(540deg) scale(1.35)}100%{transform:rotate(720deg)}}
+    @keyframes fxFall{to{transform:translateY(105vh) rotate(720deg)}}
+    @keyframes fxFlash{30%{background:#ff2442}}
+
     /* Desktop Backdrop & Centered Mobile Frame */
     .desktop-backdrop {
       position: fixed;
@@ -1098,6 +1125,7 @@
       }
 
       function launchGame(gameId, joinCode) {
+        document.getElementById('gameStage').dataset.game = gameId;
         tg?.BackButton?.show();
         ensureAudio();
         haptic('medium');
@@ -1222,6 +1250,8 @@
           alive = false;
           SFX.over();
           haptic('error');
+          stage.classList.add('fx-flash');
+          setTimeout(() => stage.classList.remove('fx-flash'), 500);
           spawnParticles(player.x, player.y, '#c8233c', 22);
 
           state.gamesPlayed += 1;
@@ -1254,19 +1284,15 @@
           player.targetX = Math.max(player.r + 8, Math.min(w - player.r - 8, player.targetX));
           player.x += (player.targetX - player.x) * 0.24;
 
-          // Clear with subtle dark gradient
-          ctx.fillStyle = '#07080c';
+          // Latar bintang bergerak (3 lapis)
+          const sky = ctx.createLinearGradient(0, 0, 0, h);
+          sky.addColorStop(0, '#170f45'); sky.addColorStop(1, '#04030c');
+          ctx.fillStyle = sky;
           ctx.fillRect(0, 0, w, h);
-
-          // Moving star grid lines
-          ctx.strokeStyle = 'rgba(243, 236, 225, 0.04)';
-          ctx.lineWidth = 1;
-          const offset = (frame * 2.2 * difficulty) % 44;
-          for (let y = offset; y < h; y += 44) {
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(w, y);
-            ctx.stroke();
+          for (let i = 0; i < 60; i++) {
+            const layer = 1 + (i % 3);
+            ctx.fillStyle = `rgba(190, 220, 255, ${0.25 * layer})`;
+            ctx.fillRect((i * 97) % w, (i * 53 + frame * layer * difficulty) % h, layer, layer * 2);
           }
 
           // Spawn obstacles & coins
@@ -1358,6 +1384,13 @@
             ctx.fill();
             ctx.globalAlpha = 1;
           }
+
+          // Ekor api pesawat
+          const flame = 22 + Math.random() * 14;
+          const fire = ctx.createLinearGradient(0, player.y + 8, 0, player.y + 8 + flame);
+          fire.addColorStop(0, '#ffd23f'); fire.addColorStop(1, 'rgba(255,36,66,0)');
+          ctx.fillStyle = fire;
+          ctx.beginPath(); ctx.moveTo(player.x - 7, player.y + 9); ctx.lineTo(player.x, player.y + 9 + flame); ctx.lineTo(player.x + 7, player.y + 9); ctx.fill();
 
           // Player Ship (Sleek Diamond)
           ctx.save();
@@ -1487,6 +1520,14 @@
             </div>
           `;
 
+          if (winLine.length) {
+            const grid = stage.querySelector('[data-cell]').parentElement;
+            const pt = (i) => [(i % 3) * 100 + 50, Math.floor(i / 3) * 100 + 50];
+            const [x1, y1] = pt(winLine[0]), [x2, y2] = pt(winLine[2]);
+            grid.style.position = 'relative';
+            grid.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 300 300" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 0 8px #fff)"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg>`);
+          }
+
           stage.querySelectorAll('.ttt-mode').forEach((btn) => {
             btn.addEventListener('click', () => {
               clearTimeout(botTimer);
@@ -1560,6 +1601,7 @@
           }
           turn = turn === 'X' ? 'O' : 'X';
           render();
+          stage.querySelector(`[data-cell="${idx}"]`)?.classList.add('fx-pop');
 
           if (mode === 'bot' && turn === 'O' && active) {
             botTimer = setTimeout(() => {
@@ -1772,6 +1814,13 @@
             score += pts;
             hud.textContent = score;
             trCombo.textContent = `${combo}x`;
+            const float = document.createElement('span');
+            float.className = 'fx-float';
+            float.textContent = `+${pts}`;
+            float.style.left = `${x}px`;
+            float.style.top = `${y}px`;
+            arena.appendChild(float);
+            setTimeout(() => float.remove(), 700);
             isGold ? SFX.coin() : SFX.hit();
             haptic('light');
           });
@@ -2053,17 +2102,17 @@
           const targets = sel ? game.moves({ square: sel, verbose: true }).map((m) => m.to) : [];
           const cells = ranks.map((r) => files.map((f) => {
             const sq = f + r, p = game.get(sq);
-            let bg = ('abcdefgh'.indexOf(f) + r) % 2 ? '#769656' : '#eeeed2';
+            let bg = ('abcdefgh'.indexOf(f) + r) % 2 ? '#8b5a2b' : '#f0d9b5';
             if (last.includes(sq)) bg = '#f6f669';
             if (p && p.type === 'k' && p.color === game.turn() && game.in_check()) bg = '#e5484d';
             if (sel === sq) bg = '#7fc7ff';
-            const piece = p ? `<span style="color:${p.color === 'w' ? '#fff' : '#111'};text-shadow:0 0 2px ${p.color === 'w' ? '#000' : '#fff'}">${PIECE[p.type]}\uFE0E</span>` : '';
+            const piece = p ? `<span style="color:${p.color === 'w' ? '#fff' : '#111'};text-shadow:0 0 2px ${p.color === 'w' ? '#000' : '#fff'},0 3px 4px rgba(0,0,0,.55)">${PIECE[p.type]}\uFE0E</span>` : '';
             const dot = targets.includes(sq) ? '<span style="position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(200,35,60,.7)"></span>' : '';
             return `<button type="button" data-sq="${sq}" aria-label="${sq}" style="position:relative;aspect-ratio:1;background:${bg};font-size:min(9vw,38px);line-height:1;display:flex;align-items:center;justify-content:center">${piece}${dot}</button>`;
           }).join('')).join('');
           screen(`<p class="text-center text-[12px] text-softWhite/70">${mode === 'bot' ? 'Lawan: Bot' : 'Room ' + code}</p>
             ${bar(me === 'w' ? 'b' : 'w')}
-            <div style="display:grid;grid-template-columns:repeat(8,1fr);border-radius:8px;overflow:hidden">${cells}</div>
+            <div style="display:grid;grid-template-columns:repeat(8,1fr);border:8px solid #5c371c;outline:2px solid #d4a857;border-radius:10px;overflow:hidden;box-shadow:0 12px 24px rgba(0,0,0,.6)">${cells}</div>
             ${bar(me)}
             <div class="glass rounded-xl px-3 py-2 text-[12px] text-softWhite/80" style="max-height:72px;overflow-y:auto" id="cLog">${moves.length
               ? moves.map((m, i) => (i % 2 ? '' : `<b class="text-cream">${i / 2 + 1}.</b> `) + esc(m)).join(' ')
@@ -2148,7 +2197,7 @@
         const myName = tg?.initDataUnsafe?.user?.first_name || 'Kamu';
         const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
         let S = null, mode = 'local', code = null, me = 0, seats = [], es = null, shown = [], info = null, alive = true;
-        let since = Date.now(), seen = -1, lastAct = '', lastEmo = 0, busy = false;
+        let since = Date.now(), seen = -1, lastDice = '', lastAct = '', lastEmo = 0, busy = false;
         document.getElementById('overlayHudStat').textContent = 'Poly';
 
         const btn = (a, text, bg = '#ffd23f', fg = '#1a1200') => `<button type="button" data-a="${a}" style="flex:1;min-height:48px;border-radius:16px;background:${bg};color:${fg};font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.4)">${text}</button>`;
@@ -2294,7 +2343,9 @@
         /* --- Tampilan --- */
         function render() {
           if (!S) return;
-          if (S.seq !== seen) { seen = S.seq; since = Date.now(); SFX.hit(); if (S.over) { SFX.win(); state.gamesPlayed += 1; saveState(); } }
+          const rolled = S.seq !== seen && String(S.dice) !== lastDice;
+          lastDice = String(S.dice);
+          if (S.seq !== seen) { if (S.over) confetti(); seen = S.seq; since = Date.now(); SFX.hit(); if (S.over) { SFX.win(); state.gamesPlayed += 1; saveState(); } }
           if (S.over) {
             const rank = S.p.map((p, k) => ({ p, k, w: p.out ? -1 : wealth(k) })).sort((a, b) => b.w - a.w);
             return wrap(`<h2 style="text-align:center;font-size:28px;font-weight:900;color:#ffd23f">🏆 ${esc(rank[0].p.name)} menang!</h2>
@@ -2306,7 +2357,7 @@
             const g = GROUPS.findIndex((x) => x.includes(i)), o = S.own[i];
             const pawns = S.p.map((p, k) => !p.out && shown[k] === i ? `<i style="width:11px;height:11px;border-radius:50%;background:${PC[k]};border:2px solid #111"></i>` : '').join('');
             return `<button type="button" data-a="info:${i}" style="grid-column:${XY[i][0]};grid-row:${XY[i][1]};min-width:0;overflow:hidden;border-radius:7px;background:#fff8e7;color:#1a1200;font-size:8.5px;font-weight:800;display:flex;flex-direction:column;align-items:center;border:2px solid ${o === undefined ? '#fff8e7' : PC[o]}">
-              <span style="width:100%;height:11px;background:${g < 0 ? '#d9cfb8' : GC[g]}"></span><span style="margin-top:3px">${n}</span><span>${'🏠'.repeat(S.h[i] || 0)}</span><span style="display:flex">${pawns}</span></button>`;
+              <span style="width:100%;height:11px;background:${g < 0 ? '#d9cfb8' : GC[g]}"></span><span style="font-size:13px;line-height:1.1">${{ MULAI: '🏁', Kejutan: '❓', Pajak: '💸', Penjara: '🔒', Parkir: '🅿️', Ditahan: '🚓' }[n] || '🏙️'}</span><span>${n}</span><span>${'🏠'.repeat(S.h[i] || 0)}</span><span style="display:flex">${pawns}</span></button>`;
           }).join('');
           let card = '';
           if (info !== null) {
@@ -2317,11 +2368,20 @@
           wrap(`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${S.p.map((p, k) => `<div style="padding:6px 10px;border-radius:12px;background:${PC[k]};color:${k === 3 ? '#1a1200' : '#fff'};border:3px solid ${k === S.turn ? '#fff' : PC[k]};opacity:${p.out ? .4 : 1};font-size:12px">${esc(p.name)}<b style="display:block;font-size:16px">${p.money}</b></div>`).join('')}</div>
             <div style="display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(6,54px);gap:3px;padding:5px;border-radius:16px;background:#17307a">${cells}
               <div style="grid-column:2/6;grid-row:2/6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px">
-                <b style="color:#ffd23f">Giliran ${esc(S.p[S.turn].name)}</b><div style="font-size:40px">${S.dice.map((d) => '⚀⚁⚂⚃⚄⚅'[d - 1]).join(' ') || '🎲'}</div>
+                <b style="color:#ffd23f">Giliran ${esc(S.p[S.turn].name)}</b><div class="${rolled ? 'fx-roll' : ''}" style="font-size:46px;filter:drop-shadow(0 4px 0 #000)">${S.dice.map((d) => '⚀⚁⚂⚃⚄⚅'[d - 1]).join(' ') || '🎲'}</div>
                 <span style="font-size:12px">${esc(S.msg)}</span><span style="font-size:11px">Putaran ${S.round}/20 · <span id="pSec"></span></span></div></div>
             ${card}
             <div style="display:flex;gap:8px">${!mine ? '' : S.phase === 'roll' ? btn('roll', '🎲 Lempar Dadu') : btn('buy', `Beli (${PRICE[S.p[S.turn].pos]})`, '#12784a', '#fff') + btn('pass', 'Lewati')}</div>
             <div style="display:flex;justify-content:space-around;font-size:22px">${mode === 'online' ? ['😂', '😡', '👏', '🔥'].map((e) => `<button type="button" data-a="emo:${e}">${e}</button>`).join('') : ''}<button type="button" data-a="menu" style="font-size:13px">Keluar</button></div>`);
+        }
+        function confetti() {
+          for (let i = 0; i < 70; i++) {
+            const bit = document.createElement('i');
+            bit.className = 'fx-confetti';
+            bit.style.cssText = `left:${Math.random() * 100}%;background:${PC[i % 4]};animation-delay:${Math.random()}s`;
+            document.body.appendChild(bit);
+            setTimeout(() => bit.remove(), 3800);
+          }
         }
         function click(ev) {
           const a = ev.target.closest('[data-a]')?.dataset.a;
